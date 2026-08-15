@@ -1,0 +1,2053 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>跑者配速計算器</title>
+  <style>
+    :root {
+      --color-primary: #2c6e49;
+      --color-primary-light: #eaf4ee;
+      --color-accent: #d68438;
+      --color-text: #222;
+      --color-muted: #777;
+      --color-border: #ddd;
+      --color-bg: #fafafa;
+      --color-warning-bg: #fff4e5;
+      --color-warning-border: #e8a33d;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: "PingFang TC", "Microsoft JhengHei", -apple-system, sans-serif;
+      background: var(--color-bg);
+      color: var(--color-text);
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+      line-height: 1.6;
+    }
+
+    h1 {
+      font-size: 22px;
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      color: var(--color-muted);
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+
+    fieldset {
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+      background: #fff;
+    }
+
+    legend {
+      font-weight: bold;
+      padding: 0 8px;
+      font-size: 15px;
+    }
+
+    .field-group {
+      margin-top: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--color-muted);
+      margin-bottom: 4px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid var(--color-border);
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    /* type="date" 在部分瀏覽器有原生最小寬度，明確蓋過去，確保跟其他輸入框寬度一致 */
+    input[type="date"] {
+      width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+
+    /* 最近成績距離 + 時間 同列排列 */
+    .anchor-input-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .anchor-input-row select {
+      flex: 1;
+      min-width: 90px;
+    }
+
+    .anchor-input-row .time-input-row {
+      flex: 2;
+      min-width: 190px;
+    }
+
+    .time-input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .time-input-row input {
+      width: 52px;
+    }
+
+    .time-input-row span {
+      color: var(--color-muted);
+      font-size: 13px;
+    }
+
+    .conditional-field {
+      display: none;
+    }
+
+    .conditional-field.active {
+      display: block;
+    }
+
+    details.advanced-options {
+      margin-top: 12px;
+    }
+
+    details.advanced-options summary {
+      cursor: pointer;
+      color: var(--color-primary);
+      font-size: 13px;
+      font-weight: bold;
+      padding: 6px 0;
+    }
+
+    details.advanced-options .field-group {
+      padding-left: 4px;
+    }
+
+    button#calculateBtn {
+      width: 100%;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+      background: var(--color-primary);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: opacity 0.15s ease;
+    }
+
+    button#calculateBtn:hover {
+      opacity: 0.9;
+    }
+
+    /* 計算中：按鈕反灰狀態 */
+    button#calculateBtn:disabled {
+      background: #a9c3b5;
+      cursor: not-allowed;
+      opacity: 1;
+    }
+
+    #resultSection {
+      display: none;
+      margin-top: 28px;
+    }
+
+    .card {
+      background: #fff;
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: bold;
+      margin-bottom: 12px;
+      color: var(--color-primary);
+    }
+
+    .goal-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 8px 0;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .goal-row:last-child {
+      border-bottom: none;
+    }
+
+    .goal-label {
+      font-size: 13px;
+      color: var(--color-muted);
+    }
+
+    .goal-value {
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    .reference-strip {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .reference-item {
+      flex: 1;
+      text-align: center;
+      background: var(--color-primary-light);
+      border-radius: 8px;
+      padding: 10px 6px;
+    }
+
+    .reference-item .ref-distance {
+      font-size: 11px;
+      color: var(--color-muted);
+    }
+
+    .reference-item .ref-time {
+      font-size: 14px;
+      font-weight: bold;
+      margin-top: 2px;
+    }
+
+    /* 訓練強度列表：改用 Grid 固定欄寬，讓配速/心率欄位在每一列都對齊 */
+    .pace-card {
+      display: grid;
+      grid-template-columns: 70px 1fr 1fr;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .pace-card:last-child {
+      border-bottom: none;
+    }
+
+    .pace-name {
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .metric-block {
+      text-align: right;
+    }
+
+    .metric-block .metric-label {
+      font-size: 10px;
+      color: var(--color-muted);
+    }
+
+    .metric-block .metric-value {
+      font-size: 14px;
+    }
+
+    .metric-block.primary .metric-value {
+      font-size: 16px;
+      font-weight: bold;
+      color: var(--color-primary);
+    }
+
+    .metric-block.secondary .metric-value {
+      color: var(--color-muted);
+    }
+
+    .disclaimer-text {
+      font-size: 12px;
+      color: var(--color-muted);
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px dashed var(--color-border);
+    }
+
+    .notice-box {
+      background: var(--color-warning-bg);
+      border: 1px solid var(--color-warning-border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+
+    .notice-box.info {
+      background: #eef3fb;
+      border-color: #a9c3e8;
+    }
+
+    .error-box {
+      background: #fdecea;
+      border: 1px solid #e57373;
+      color: #b71c1c;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    /* 計算中提示：改為畫面下方浮動 Toast，取代原本卡片內的文字 */
+    #loadingToast {
+      position: fixed;
+      left: 50%;
+      bottom: 30px;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(34, 34, 34, 0.9);
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 999;
+    }
+
+    #loadingToast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ===== 區塊分隔：Step1/Step2 視覺區隔，避免兩個按鈕/區塊連在一起造成混淆 ===== */
+    .section-divider {
+      margin: 32px 0 16px;
+      padding-top: 20px;
+      border-top: 2px solid var(--color-border);
+    }
+
+    .step-heading {
+      font-size: 18px;
+      color: var(--color-primary);
+      margin-bottom: 4px;
+    }
+
+    .step-subtitle {
+      color: var(--color-muted);
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    /* ===== 區塊3(課表生成)新增：button#generateScheduleBtn 改用 accent 色，與 calculateBtn 明確區隔 ===== */
+    button#generateScheduleBtn {
+      width: 100%;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+      background: var(--color-accent);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      margin-top: 8px;
+      transition: opacity 0.15s ease;
+    }
+
+    button#generateScheduleBtn:hover {
+      opacity: 0.9;
+    }
+
+    button#generateScheduleBtn:disabled {
+      background: #e0bd97;
+      cursor: not-allowed;
+      opacity: 1;
+    }
+
+    #scheduleResultSection {
+      display: none;
+      margin-top: 28px;
+    }
+
+    /* ===== 課表呈現樣式(2026-08新增)：比照 Martin 另一套訓練回報系統的排版對齊與字級，
+       沿用既有 CSS 變數(色系不變)，只調整版面結構 ===== */
+    .sched-week-header {
+      background: var(--color-primary-light);
+      color: var(--color-primary);
+      font-weight: bold;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-top: 12px;
+      margin-bottom: 4px;
+      font-size: 13px;
+    }
+
+    .sched-record-item {
+      padding: 12px 0;
+      border-bottom: 1px solid #eee;
+      text-align: left;
+    }
+
+    .sched-record-item:last-child {
+      border-bottom: none;
+    }
+
+    .sched-record-time {
+      font-size: 12px;
+      color: var(--color-muted);
+      font-weight: bold;
+    }
+
+    .sched-record-line1 {
+      font-size: 15px;
+    }
+
+    .sched-record-content {
+      display: block;
+      color: var(--color-text);
+      font-size: 13.5px;
+      margin-top: 3px;
+    }
+
+    .sched-record-note {
+      display: block;
+      color: var(--color-muted);
+      font-size: 12.5px;
+      margin-top: 3px;
+      white-space: pre-wrap;
+    }
+
+    /* ===== 課表匯出按鈕(2026-08新增)：次要動作按鈕，跟 calculateBtn/generateScheduleBtn
+       (主要動作、全寬、實色填滿)區隔開來，改用外框樣式並排顯示 ===== */
+    .export-btn-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .export-btn {
+      flex: 1;
+      min-width: 100px;
+      padding: 10px;
+      font-size: 14px;
+      font-weight: bold;
+      color: var(--color-primary);
+      background: #fff;
+      border: 1px solid var(--color-primary);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+
+    .export-btn:hover {
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>跑者配速計算器</h1>
+  <p class="subtitle">結合儲備心率(HRR)與配速建議的個人化訓練工具</p>
+
+  <h2 class="step-heading">Step 1．生理狀態評估與配速試算</h2>
+  <p class="step-subtitle">輸入你的心率數據與最近成績，產出目標時間與訓練配速心率區間。</p>
+
+  <fieldset>
+    <legend>生理狀態評估</legend>
+
+    <div class="field-group">
+      <label>靜息心率 RHR (bpm) <span style="color:var(--color-accent);">*必填</span></label>
+      <input type="number" id="rhr" placeholder="例如 52" required>
+    </div>
+
+    <div class="field-group">
+      <label>最大心率取得方式</label>
+      <select id="maxHrMode">
+        <option value="measured">實測值</option>
+        <option value="age_estimated">年齡估算 (220 − 年齡)</option>
+      </select>
+    </div>
+
+    <div class="field-group conditional-field" id="maxHrField">
+      <label>最大心率 MaxHR (bpm，實測值)</label>
+      <input type="number" id="maxHr" placeholder="例如 189">
+    </div>
+
+    <div class="field-group conditional-field" id="ageField">
+      <label>年齡</label>
+      <input type="number" id="age" placeholder="例如 47">
+    </div>
+
+    <div class="field-group">
+      <label>最近成績距離</label>
+      <div class="anchor-input-row">
+        <select id="anchorDistanceKey">
+          <option value="fiveK">5K</option>
+          <option value="tenK" selected>10K</option>
+          <option value="halfMarathon">半馬</option>
+          <option value="fullMarathon">全馬</option>
+        </select>
+        <div class="time-input-row">
+          <input type="number" id="anchorHours" placeholder="時" min="0">
+          <span>時</span>
+          <input type="number" id="anchorMinutes" placeholder="分" min="0" max="59">
+          <span>分</span>
+          <input type="number" id="anchorSeconds" placeholder="秒" min="0" max="59">
+          <span>秒</span>
+        </div>
+      </div>
+      <div class="notice-box info" style="margin-top:8px;">
+        請填入一次「有相對用力」的成績記錄（例如測驗跑、比賽成績），而非輕鬆跑的配速，這樣推算出的訓練配速才有參考價值。建議配戴具備GPS與心率功能的運動手錶以提高準確度，若完全沒有相關經驗，建議選擇5K/40分鐘來試算，日後再修正；若跑不完5K，建議從跑走法開始練習。
+      </div>
+    </div>
+
+    <div class="field-group">
+      <label>目標賽事距離</label>
+      <select id="targetDistanceKey">
+        <option value="fiveK">5K</option>
+        <option value="tenK">10K</option>
+        <option value="halfMarathon" selected>半馬</option>
+        <option value="fullMarathon">全馬</option>
+      </select>
+    </div>
+
+    <details class="advanced-options">
+      <summary>進階選項</summary>
+      <div class="field-group">
+        <label>訓練期間預估最低溫 (°C，可留空)</label>
+        <input type="number" id="tempMinC" placeholder="不填則不顯示溫度提醒">
+      </div>
+      <div class="field-group">
+        <label>訓練期間預估最高溫 (°C，可留空)</label>
+        <input type="number" id="tempMaxC" placeholder="不填則不顯示溫度提醒">
+      </div>
+    </details>
+  </fieldset>
+
+  <button id="calculateBtn" onclick="callCalculate()">產出目標時間及訓練參考數據</button>
+
+  <div id="resultSection"></div>
+
+  <!-- ===================================================== -->
+  <!-- 區塊3新增：課表生成表單                                    -->
+  <!-- ===================================================== -->
+  <div class="section-divider">
+    <h2 class="step-heading">Step 2．產出訓練課表（選填）</h2>
+    <p class="step-subtitle">以上方生理數據為基礎，選擇排課模式後產出完整訓練週期表。</p>
+  </div>
+
+  <fieldset id="block3Fieldset">
+    <legend>排課設定</legend>
+
+    <div class="notice-box" id="block3ToolPositioningNotice"></div>
+
+    <div class="field-group">
+      <label>排課模式</label>
+      <select id="scheduleMode">
+        <option value="">不產出課表，僅使用上方配速試算</option>
+        <option value="raceMode">有賽事模式</option>
+        <option value="noRaceMode">無賽事模式</option>
+      </select>
+    </div>
+    <div class="notice-box info conditional-field" id="scheduleModeNotice"></div>
+
+    <!-- ---------- 有賽事模式欄位 ---------- -->
+    <div id="raceModeFields" class="conditional-field">
+
+      <div class="field-group">
+        <label>目標賽事距離</label>
+        <select id="targetRaceDistanceKey">
+          <option value="halfMarathon" selected>半馬</option>
+          <option value="fullMarathon">全馬</option>
+        </select>
+        <div class="notice-box info" style="margin-top:8px;" id="block3DistanceRestrictionNotice"></div>
+      </div>
+
+      <div class="field-group">
+        <label>賽期總週數</label>
+        <select id="raceWeeks">
+          <option value="12" selected>12 週</option>
+          <option value="16">16 週</option>
+          <option value="20">20 週</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <label>起訓日 / 賽事日（擇一填寫，系統自動反推另一項）</label>
+        <select id="startDateInputMode">
+          <option value="byRaceDate" selected>我知道賽事日期，反推起訓日</option>
+          <option value="byStartDate">我知道起訓日，反推賽事日</option>
+        </select>
+      </div>
+
+      <div class="field-group conditional-field" id="raceDateField">
+        <label>賽事日期</label>
+        <input type="date" id="raceDate">
+      </div>
+
+      <div class="field-group conditional-field" id="startDateField">
+        <label>起訓日期</label>
+        <input type="date" id="startDate">
+      </div>
+
+      <div class="field-group">
+        <label>賽事目標</label>
+        <select id="raceGoalType">
+          <option value="finishOnly" selected>完跑就好</option>
+          <option value="targetTime">有設定目標成績</option>
+        </select>
+      </div>
+      <div class="notice-box info" id="raceGoalTypeNotice"></div>
+
+      <div class="field-group">
+        <label>目標完賽時間</label>
+        <div class="time-input-row">
+          <input type="number" id="raceTargetHours" placeholder="時" min="0">
+          <span>時</span>
+          <input type="number" id="raceTargetMinutes" placeholder="分" min="0" max="59">
+          <span>分</span>
+          <input type="number" id="raceTargetSeconds" placeholder="秒" min="0" max="59">
+          <span>秒</span>
+        </div>
+      </div>
+
+      <!-- ===== 2026-08新增：跑量起算點選擇(依系統建議 / 依上月跑量) ===== -->
+      <div class="field-group">
+        <label>跑量起算點</label>
+        <select id="raceVolumeStartMode">
+          <option value="systemSuggested" selected>依系統建議(依月跑量上限自動計算)</option>
+          <option value="lastMonthVolume">依上月跑量(自行填寫)</option>
+        </select>
+      </div>
+      <div class="notice-box info" id="raceVolumeStartModeNotice"></div>
+
+      <div class="field-group conditional-field" id="raceLastMonthVolumeField">
+        <label>上月跑量 (km)</label>
+        <input type="number" id="raceLastMonthVolumeKm" placeholder="例如 80">
+        <div class="disclaimer-text">這是跑量爬升曲線的起點，會平滑爬升到下方的月跑量上限；產出課表後，摘要卡片會顯示完整的月跑量軌跡。</div>
+      </div>
+
+      <div class="field-group">
+        <label>月跑量上限 (km) <span style="color:var(--color-accent);">*必填</span></label>
+        <input type="number" id="racePersonalMonthlyVolumeCapKm" placeholder="例如 200">
+        <div class="disclaimer-text">峰值週跑量 = 月跑量上限 ÷ 4，峰值前平滑爬升、峰值後平滑遞減進入減量期，不會在賽前突然跳升。</div>
+        <div class="disclaimer-text">一般市民跑者參考範圍（依《漢森馬拉松訓練法》）：半馬每月約100~180km／全馬每月約180~260km。</div>
+        <div class="notice-box info conditional-field" id="volumeCapReferenceNotice"></div>
+      </div>
+    </div>
+
+    <!-- ---------- 無賽事模式欄位 ---------- -->
+    <div id="noRaceModeFields" class="conditional-field">
+
+      <div class="field-group">
+        <label>訓練分級</label>
+        <select id="trainingLevel">
+          <option value="easyRunner">輕鬆跑者</option>
+          <option value="gettingThere">有點樣子</option>
+          <option value="citizenRunner" selected>市民跑者</option>
+          <option value="seriousRunner">認真跑者</option>
+        </select>
+      </div>
+
+      <div class="field-group">
+        <label>起始日期</label>
+        <input type="date" id="noRaceStartDate">
+      </div>
+
+      <div class="field-group">
+        <label>本月預計跑量區間 - 起始值 (km) <span style="color:var(--color-accent);">*必填</span></label>
+        <input type="number" id="noRaceLastMonthVolumeKm" placeholder="例如 100">
+      </div>
+
+      <div class="field-group">
+        <label>本月預計跑量區間 - 上限值 (km) <span style="color:var(--color-accent);">*必填</span></label>
+        <input type="number" id="noRacePersonalMonthlyVolumeCapKm" placeholder="例如 150">
+        <div class="disclaimer-text">本月跑量會從起始值依固定增幅(12%)往上計算，但不會超過上限值；若中途已觸及上限，本月即以上限值為準。產出課表後，摘要卡片會顯示實際採用的本月跑量。</div>
+      </div>
+
+      <details class="advanced-options">
+        <summary>進階選項</summary>
+        <div class="field-group">
+          <label>訓練配速基準(全馬等值配速 MP，可覆寫)</label>
+          <div class="time-input-row">
+            <input type="number" id="noRaceBasePaceMinutes" placeholder="分" min="0">
+            <span>分</span>
+            <input type="number" id="noRaceBasePaceSeconds" placeholder="秒" min="0" max="59">
+            <span>秒</span>
+            <span>/km</span>
+          </div>
+          <div class="disclaimer-text">預設帶入依區塊1最近成績估算出的全馬等值配速，可自行覆寫；若你填的配速比預估值快，系統會提醒你斟酌訓練強度。</div>
+          <div class="notice-box info conditional-field" id="noRaceBasePaceFasterWarning"></div>
+        </div>
+      </details>
+
+      <div class="field-group conditional-field" id="testRunGroup">
+        <label>
+          <input type="checkbox" id="testRunEnabled" checked style="width:auto;display:inline-block;margin-right:6px;">
+          第4週安排測試跑
+        </label>
+        <div class="field-group">
+          <label>測試跑距離</label>
+          <select id="testRunDistanceKey">
+            <option value="fiveK" selected>5K</option>
+            <option value="tenK">10K</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label>測試跑前一天（週六）安排</label>
+          <select id="preTestDayChoice">
+            <option value="shakeOutRun" selected>輕鬆搖擺跑</option>
+            <option value="fullRest">完全休息</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <button id="generateScheduleBtn" onclick="callGenerateSchedule()">產出課表</button>
+
+  <div id="scheduleResultSection"></div>
+
+  <div id="loadingToast">計算中...</div>
+
+  <script>
+    // 部署後，把測試部署(Test deployment)或正式部署的 /exec 網址貼在這裡
+    const GAS_EXEC_URL = "https://script.google.com/macros/s/AKfycby_OzJ63LzobXQzhbHuUSqHMubzGGzD-zi8vRq-giXWactfdIAtbcwAZKjUwQ7s0Ilq/exec";
+
+    // 距離代碼 對應 顯示用中文名稱與固定參考排序
+    const DISTANCE_LABELS = {
+      fiveK: "5K",
+      tenK: "10K",
+      halfMarathon: "半馬",
+      fullMarathon: "全馬"
+    };
+    const DISTANCE_ORDER = ["fiveK", "tenK", "halfMarathon", "fullMarathon"];
+
+    // 五種訓練強度顯示用中文名稱與排列順序
+    // 輕鬆跑加上「*」，對應下方 easyPaceTooFastWarning 註解說明
+    const PACE_LABELS = {
+      interval: "間歇",
+      strength: "強度跑",
+      tempo: "節奏跑",
+      easy: "輕鬆跑*",
+      lsd: "LSD"
+    };
+    const PACE_ORDER = ["interval", "strength", "tempo", "easy", "lsd"];
+
+    // 前端維護的靜態文字對照表，key 對應後端 staticMessageKeys 回傳的布林值
+    // 這裡先寫死中文，未來若擴充i18n，改成依語言代碼查表即可
+    const STATIC_MESSAGES_ZH = {
+      riegelCrossLevelDisclaimer:
+        "預測成績假設你已具備該距離所需的基礎跑量與耐力；若從 5K/10K 跨級推算半馬/全馬，建議以「完跑目標」為主要參考。",
+      easyPaceTooFastWarning:
+        "* 多數跑者容易把輕鬆跑跑到偏快（接近 70-75% HRR），感覺上還很輕鬆、但長期容易導致恢復不足。建議寧可跑在 60-65% 這個較保守的區間，尤其是初期還在抓心率感覺的階段。",
+      hrrWatchSettingReminder:
+        "本系統採用儲備心率法(HRR/Karvonen)計算心率區間，與多數運動手錶預設的「最大心率法(%MaxHR)」不同，兩者數字會有落差。建議至手錶設定中，將心率區間計算方式切換為「儲備心率法(Heart Rate Reserve)」，訓練時看到的即時心率區間才會與本工具算出的數字一致。",
+      heatWarningTemplate:
+        "本訓練期間預估氣溫介於 {tempMin}°C ~ {tempMax}°C，若逼近上限，請以心率而非配速為主要依據，尤其是氣溫悶熱、體感不佳的日子。",
+      // ===== 2026-08新增：訓練配速計算基準提醒(依全馬預估時間推算，非目標賽事距離) =====
+      pacesBasedOnFullMarathonNotice:
+        "以上訓練配速與心率區間，是依「全馬預估完賽時間」反推計算所得，非依你選擇的目標賽事距離本身的預估成績計算。",
+      // ===== 2026-08新增：訓練配速計算基準提醒 - HMP版本，供「配速參考基準」切換半馬時顯示 =====
+      pacesBasedOnHalfMarathonNotice:
+        "以上訓練配速與心率區間，是依「半馬預估完賽時間」（可預期目標）反推計算所得，非依全馬等值配速(MP)計算。"
+    };
+
+    // ===== 區塊3新增：前端靜態文字對照表(比照 STATIC_MESSAGES_ZH 的寫法) =====
+    const BLOCK3_MESSAGES_ZH = {
+      // 2026-08文字改版：內容含<strong>標籤，渲染時改用innerHTML(見document.getElementById("block3ToolPositioningNotice"))
+      toolPositioningNotice:
+        "本工具是作者在工作、家庭與訓練之間尋找平衡後，整理出的低強度課表規劃方式，目的是幫助大家快速建立訓練架構、打底保健康。<br>" +
+        "如果你有<strong>勢在必得的比賽目標與決心</strong>，建議進一步參考專業訓練書籍，或尋求教練的實體指導。<br>" +
+        "另外，本工具<strong>不會替你判斷輸入的參數是否合理</strong>，也不會阻止你設定「全馬目標、月跑量上限 100K」這類明顯違反基本訓練邏輯的組合。這些訓練基本觀念（例如：長期週跑量低於比賽距離，完成比賽的難度自然會大幅提高），還請自行多做功課，參考網路、書籍或專業教練的建議。<br>" +
+        "<strong>工具可以幫你規劃，但不能替你判斷；目標有多認真，訓練就應該有多紮實。</strong>",
+      fixedFiveDayScheduleNotice:
+        "系統固定產出五天課表(週一五休息、週二三六輕鬆跑、週四品質課表、週日LSD)，建議不要少於四天，也不要多於六天，依自身狀況彈性調整，本工具不追蹤實際執行狀況。",
+      distanceRestrictionNotice:
+        "5K/10K 課表邏輯與中長距離訓練完全不同，目前尚未提供。",
+      raceModeNotice:
+        "適合有確定賽程 / 想一次安排多個月份課表的跑者，最後會安排減量(taper)。",
+      noRaceModeNotice:
+        "適合新手 / 沒有安排比賽 / 每月調整課表的跑者，每月最後會安排測試跑(輕鬆跑者無測試日安排)。",
+      finishOnlyGuidance:
+        "建議填入區塊1『完跑目標』顯示的保守時間範圍上限(較安全)；若尚未填寫區塊1，建議先回上方完成生理評估與最近成績輸入，以取得建議值。已自動帶入下方時間欄位，可自行覆寫。",
+      targetTimeGuidance:
+        "請填入你希望達成的完賽時間，例如 1:58:00。",
+      // ===== 2026-08新增：跑量起算點選擇說明 =====
+      volumeStartModeSystemSuggestedNotice:
+        "起算點將由系統依「月跑量上限」自動計算(月跑量上限÷4×60%)，不使用你填寫的上月跑量數字，確保起算點不會高於峰值。",
+      volumeStartModeLastMonthNotice:
+        "起算點採用你填寫的上月跑量週均值，若這個數字高於峰值週跑量(月跑量上限÷4)，爬升曲線會被系統強制拉平，並顯示提醒。",
+      // ===== 2026-08新增：無賽事模式訓練配速基準覆寫，比預估值快時的提醒 =====
+      customBasePaceFasterWarning:
+        "你設定的訓練配速基準，比系統依最近成績估算出的全馬等值配速還快。若你的體能還沒到這個程度，訓練強度可能偏重，請自行斟酌是否採用，或改回預估值。",
+      // ===== 2026-08新增：ICS匯入指引(僅舉Google Calendar為例) =====
+      icsImportGuidance:
+        "建議先在行事曆App裡建立一個新的專用行事曆(例如命名「跑步課表」)，再匯入下載的.ics檔案；這樣之後如果整份課表要刪除、或跟身體狀況不符要重排，可以直接刪掉整個行事曆，不用一筆一筆清。以Google Calendar為例：電腦版開啟 calendar.google.com，在左側「其他日曆」旁按「+」→「建立新日曆」，建立好之後到「設定」→「匯入及匯出」，把下載的.ics檔案匯入到剛建立的日曆裡。其他行事曆App作法類似，皆可先搜尋「新增行事曆」再匯入。",
+      postScheduleNotices: [
+        "長跑日建議最少要達到目標賽事距離的六成，若你跑完課表發覺長跑日里程數過短，請適當調整每月跑量上限。",
+        "複合式課表成效因人而異，建議可以自己彈性調整，例如：LSD的最後10K改成Tempo配速，但這部分請諮詢專業教練。",
+        "本工具的目的是協助快速產出週期化訓練課表的骨架，內容你可以再調整，也可以匯入日曆軟體後再拖拉成自己喜歡的樣子，但<strong style=\"color:var(--color-accent); font-size:15px;\">請注意聆聽身體的回應，能夠健康站上起跑點是最重要的事！</strong>"
+      ]
+    };
+
+    // 星期代碼 對應 顯示用中文
+    const DAY_OF_WEEK_LABELS_ZH = {
+      mon: "週一", tue: "週二", wed: "週三", thu: "週四",
+      fri: "週五", sat: "週六", sun: "週日"
+    };
+
+    // sessionType 代碼 對應 顯示用中文
+    const SESSION_TYPE_LABELS_ZH = {
+      rest: "休息",
+      easy: "輕鬆跑",
+      lsd: "LSD",
+      tempo: "節奏跑",
+      strength: "強度跑",
+      interval: "間歇",
+      testRun: "測試跑"
+    };
+
+    // ===== 2026-08新增：漢森馬拉松訓練法 一般市民跑者月跑量參考範圍(僅raceMode使用) =====
+    const MONTHLY_VOLUME_REFERENCE_ZH = {
+      halfMarathon: { min: 100, max: 180, label: "半馬" },
+      fullMarathon: { min: 180, max: 260, label: "全馬" }
+    };
+
+    // 真實星期(依實際日期算出，不依賴後端symbolic的mon~sun標籤，避免起始日非週一時顯示錯誤)
+    const REAL_WEEKDAY_LABELS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
+
+    function addDaysToDateString(dateStr, daysToAdd) {
+      const d = new Date(dateStr + "T00:00:00");
+      d.setDate(d.getDate() + daysToAdd);
+      return d;
+    }
+    function formatDateShort(dateObj) {
+      return (dateObj.getMonth() + 1) + "/" + dateObj.getDate() + "(" + REAL_WEEKDAY_LABELS_ZH[dateObj.getDay()] + ")";
+    }
+    function formatDateYMD(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return y + "-" + m + "-" + d;
+    }
+
+    // 課表名稱(給跑者看的用語，不使用開發者內部的分級/階段代碼)
+    const SESSION_DISPLAY_NAME_ZH = {
+      rest: "休息",
+      easy: "輕鬆跑",
+      lsd: "長距離慢跑(LSD)",
+      tempo: "節奏跑(Tempo)",
+      strength: "強度跑(Strength)",
+      interval: "間歇(Interval)",
+      testRun: "測試跑"
+    };
+
+    // 備註欄文字對照(依課表類型)
+    // 2026-08新增：補上rest的備註文字(原本休息日備註留空，畫面與匯出格式現在都會顯示這句話)
+    const SESSION_REMARK_ZH = {
+      rest: "完全休息，讓身體恢復。",
+      easy: "以心率為主，配速僅供參考。",
+      lsd: "長距離請留意補給與水分，量力而為。",
+      tempo: "維持目標配速，若心率超出區間上限請適度放慢。熱身及緩和請以輕鬆跑心率為準，降不下來時可採步行。",
+      strength: "節奏較快，若感覺吃力可拉長恢復時間。熱身及緩和請以輕鬆跑心率為準，降不下來時可採步行。",
+      interval: "組間確實恢復，勿硬撐配速。熱身及緩和請以輕鬆跑心率為準，降不下來時可採步行。",
+      testRun: "盡力測驗，用於下次課表校準參考，測驗前一天請充分休息。"
+    };
+    const RACE_DAY_REMARK_ZH = "祝你順利完成比賽！比賽當天請依現場狀況調整配速與補給。";
+
+    // 實際星期(0=日~6=六，JS內建getDay()) 對應 week.days[] 的固定順序索引(0=mon...6=sun)
+    // 這樣不論 startDate 落在星期幾，週一固定對應 rest、週四固定對應品質課，規律不會位移
+    // (2026-08新增：提升為頂層共用函式，原本renderScheduleResult與buildExportableDayRecords
+    // 各自內建一份同樣的邏輯，統一成一份避免未來修改時兩邊不同步)
+    function slotIndexFromRealWeekday(dateObj) {
+      return (dateObj.getDay() + 6) % 7;
+    }
+
+    // ===== 2026-08新增：匯出功能 - 課表類型對照表 =====
+    // 比照Martin另一套訓練回報系統慣用的7種用詞(Easy Run/LSD Run/Tempo Run/Strength Run/
+    // Interval Run/全休/伸展)；「伸展」本系統沒有對應概念，一律併入rest(全休)處理，不單獨產出；
+    // testRun(測試跑)、raceDay(比賽日)是本系統獨有的類型，對方系統沒有對應詞，
+    // 沿用同一套英文命名風格自訂為"Test Run"/"Race Day"
+    const EXPORT_SESSION_TYPE_LABELS = {
+      rest: "全休",
+      easy: "Easy Run",
+      lsd: "LSD Run",
+      tempo: "Tempo Run",
+      strength: "Strength Run",
+      interval: "Interval Run",
+      testRun: "Test Run",
+      raceDay: "Race Day"
+    };
+
+    // 匯出用：距離一律四捨五入為整數(Martin偏好)。
+    // 2026-08更新：後端(code.gs)已將區塊3課表本身的取整精度由0.5K改為整數km，
+    // 畫面與匯出格式現在數字自然一致；此函式保留作為前端的保險轉換，
+    // 即使未來後端精度有變動，匯出格式也不受影響。
+    function roundToWholeKm(km) {
+      return Math.round(km);
+    }
+
+    // 有賽事模式課表僅支援半馬/全馬，匯出比賽日距離時使用整數版本
+    const EXPORT_RACE_DISTANCE_KM = {
+      halfMarathon: 21,
+      fullMarathon: 42
+    };
+
+    // ===== 2026-08新增：週主題規則(規則式對應，非敘事生成——已與Martin確認這個定位) =====
+    function buildWeekThemeText(week, isRaceMode, testRunEnabledThisWeek) {
+      let themeBody;
+
+      if (isRaceMode && week.phaseLabel === "taperWeek1") {
+        themeBody = "賽前減量週（維持強度）";
+      } else if (isRaceMode && week.phaseLabel === "taperWeek2") {
+        themeBody = "賽前收操週";
+      } else {
+        // week.days[3] = 週四，固定對應該週的品質課類型(或easy，代表當週無品質課)
+        const thursdaySessionType = week.days[3].sessionType;
+        if (thursdaySessionType === "interval") {
+          themeBody = "速度刺激週";
+        } else if (thursdaySessionType === "tempo") {
+          themeBody = "節奏強化週";
+        } else if (thursdaySessionType === "strength") {
+          themeBody = "力量耐力週";
+        } else {
+          themeBody = "基礎累積週";
+        }
+      }
+
+      if (testRunEnabledThisWeek) {
+        themeBody += "（含測驗跑）";
+      }
+
+      return "第" + week.weekNumber + "週：" + themeBody;
+    }
+
+    /**
+     * 依總距離反推「熱身2K + 主課表 + 緩和(2K,不足降至1K)」的拆解顯示文字
+     * 拆解只用來「顯示」，主課表距離=總距離-熱身-緩和，確保三段加總必定精準等於後端算出的總距離，
+     * 不會有跟後端公式(code.gs 6.8)重算導致兜不起來的風險
+     * 格式比照跑者慣用寫法：2K熱身+NK@配速+MK緩和（不用括號、不用「約」，直接給出數字）
+     */
+    function buildQualityBreakdownText(sessionType, totalKm, paceSecPerKm) {
+      const warmupKm = 2;
+      let cooldownKm = 2;
+      let mainKm = roundTo1Decimal(totalKm - warmupKm - cooldownKm);
+      if (mainKm < 0) {
+        cooldownKm = 1;
+        mainKm = roundTo1Decimal(totalKm - warmupKm - cooldownKm);
+      }
+      if (mainKm < 0) {
+        mainKm = 0;
+        cooldownKm = roundTo1Decimal(Math.max(0, totalKm - warmupKm));
+      }
+
+      const paceText = formatPaceString(paceSecPerKm);
+      if (sessionType === "interval") {
+        const numSets = Math.max(1, Math.round(mainKm / 1.4));
+        return warmupKm + "K熱身+" + numSets + "x[1K@" + paceText + ", 休息400m]+" + cooldownKm + "K緩和";
+      }
+      return warmupKm + "K熱身+" + mainKm + "K@" + paceText + "+" + cooldownKm + "K緩和";
+    }
+    function roundTo1Decimal(n) {
+      return Math.round(n * 10) / 10;
+    }
+
+    // 依「必填/進階選項」欄位顯示邏輯：切換 MaxHR 模式時，顯示對應欄位
+    function toggleMaxHrFields() {
+      const mode = document.getElementById("maxHrMode").value;
+      const maxHrField = document.getElementById("maxHrField");
+      const ageField = document.getElementById("ageField");
+
+      if (mode === "measured") {
+        maxHrField.classList.add("active");
+        ageField.classList.remove("active");
+      } else {
+        maxHrField.classList.remove("active");
+        ageField.classList.add("active");
+      }
+    }
+    document.getElementById("maxHrMode").addEventListener("change", toggleMaxHrFields);
+    toggleMaxHrFields();
+
+    // 將秒數格式化為 H:MM:SS 或 MM:SS
+    function formatSecondsToTimeString(totalSeconds) {
+      const roundedSeconds = Math.round(totalSeconds);
+      const hours = Math.floor(roundedSeconds / 3600);
+      const minutes = Math.floor((roundedSeconds % 3600) / 60);
+      const seconds = roundedSeconds % 60;
+      const paddedMinutes = String(minutes).padStart(2, "0");
+      const paddedSeconds = String(seconds).padStart(2, "0");
+      if (hours > 0) {
+        return hours + ":" + paddedMinutes + ":" + paddedSeconds;
+      }
+      return minutes + ":" + paddedSeconds;
+    }
+
+    // 將秒/公里配速格式化為 M:SS /km
+    function formatPaceString(secPerKm) {
+      const roundedSecPerKm = Math.round(secPerKm);
+      const minutes = Math.floor(roundedSecPerKm / 60);
+      const seconds = roundedSecPerKm % 60;
+      const paddedSeconds = String(seconds).padStart(2, "0");
+      return minutes + ":" + paddedSeconds + " /km";
+    }
+
+    function formatHeatWarningMessage(tempMinC, tempMaxC) {
+      return STATIC_MESSAGES_ZH.heatWarningTemplate
+        .replace("{tempMin}", tempMinC)
+        .replace("{tempMax}", tempMaxC);
+    }
+
+    // ===== 2026-08新增：GAS連線錯誤訊息轉換為使用者看得懂的文字 =====
+    // GAS服務忙線或部署異常時，常見回傳的不是JSON而是HTML錯誤頁面，
+    // fetch().then(r=>r.json())解析失敗會丟出「SyntaxError: Unexpected token '<'」；
+    // 網路無法連線(離線/CORS/服務完全無回應)則是瀏覽器丟出的「TypeError: Failed to fetch」，
+    // 這兩種都是原始技術錯誤訊息，直接顯示給使用者看不懂，故在此轉換成中文提示。
+    function getFriendlyFetchErrorMessage(error) {
+      const errStr = (error && error.message) ? error.message : String(error);
+      if (errStr.indexOf("Failed to fetch") !== -1) {
+        return "無法連線到 Google Apps Script 服務，請檢查網路連線後再試一次。";
+      }
+      if (errStr.indexOf("Unexpected token") !== -1 || errStr.indexOf("JSON") !== -1) {
+        return "Google Apps Script 服務忙線中，請稍後再試一次。";
+      }
+      return "呼叫失敗，請稍後再試一次。(" + errStr + ")";
+    }
+
+    // ===== 2026-08新增：GAS偶發連線不穩定(冷啟動/暫時性錯誤)，加入自動重試機制 =====
+    // 只針對「連線失敗(Failed to fetch)」與「回應不是合法JSON(GAS回傳HTML錯誤頁)」這兩種
+    // 暫時性錯誤自動重試；若GAS成功回應但業務邏輯本身回報 status:"error"(例如輸入參數有誤)，
+    // 這種情況不會進到這裡的catch(不是Promise rejection)，不會被重試，直接交由呼叫端判斷處理，
+    // 避免對「執行完成但邏輯上有錯」的情況做無意義的重試。
+    const GAS_FETCH_MAX_RETRIES = 2; // 重試次數(不含第一次嘗試)，最多共嘗試 1+2=3 次
+    const GAS_FETCH_RETRY_DELAY_MS = 800;
+
+    function delay(ms) {
+      return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    function postJsonToGasWithRetry(requestData, attemptsLeft) {
+      if (attemptsLeft === undefined) {
+        attemptsLeft = GAS_FETCH_MAX_RETRIES;
+      }
+      return fetch(GAS_EXEC_URL, {
+        method: "POST",
+        // 關鍵：Content-Type 使用 text/plain，避免瀏覽器觸發 CORS 預檢(preflight OPTIONS)，
+        // GAS 的 doPost 不支援回應 OPTIONS 請求，用 application/json 會直接失敗。
+        // GAS 端的 doPost 仍然可以用 JSON.parse(e.postData.contents) 正常解析這段字串。
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        redirect: "follow",
+        body: JSON.stringify(requestData)
+      })
+        .then(function (response) { return response.json(); })
+        .catch(function (error) {
+          if (attemptsLeft > 0) {
+            return delay(GAS_FETCH_RETRY_DELAY_MS).then(function () {
+              return postJsonToGasWithRetry(requestData, attemptsLeft - 1);
+            });
+          }
+          throw error;
+        });
+    }
+
+    // --- Toast 顯示/隱藏控制 ---
+    function showLoadingToast() {
+      document.getElementById("loadingToast").classList.add("show");
+    }
+    function hideLoadingToast() {
+      document.getElementById("loadingToast").classList.remove("show");
+    }
+
+    // --- 計算按鈕 loading 狀態控制 ---
+    function setCalculateButtonLoading(isLoading) {
+      const btn = document.getElementById("calculateBtn");
+      btn.disabled = isLoading;
+      btn.textContent = isLoading ? "計算中..." : "產出目標時間及訓練參考數據";
+    }
+
+    function callCalculate() {
+      const resultSection = document.getElementById("resultSection");
+
+      // RHR 必填檢查：未填寫時不呼叫 API，顯示錯誤訊息
+      const rhrRawValue = document.getElementById("rhr").value;
+      if (rhrRawValue === "" || rhrRawValue === null) {
+        resultSection.style.display = "block";
+        resultSection.innerHTML = '<div class="error-box">請輸入靜息心率(RHR)，這是必填欄位。</div>';
+        return;
+      }
+
+      // 按鈕反灰 + 顯示 Toast，取代原本卡片內的「計算中」文字
+      setCalculateButtonLoading(true);
+      showLoadingToast();
+
+      const anchorHours = Number(document.getElementById("anchorHours").value) || 0;
+      const anchorMinutes = Number(document.getElementById("anchorMinutes").value) || 0;
+      const anchorSeconds = Number(document.getElementById("anchorSeconds").value) || 0;
+
+      const requestData = {
+        rhr: Number(rhrRawValue),
+        maxHrMode: document.getElementById("maxHrMode").value,
+        maxHr: Number(document.getElementById("maxHr").value),
+        age: Number(document.getElementById("age").value),
+        anchorDistanceKey: document.getElementById("anchorDistanceKey").value,
+        anchorTimeSeconds: anchorHours * 3600 + anchorMinutes * 60 + anchorSeconds,
+        targetDistanceKey: document.getElementById("targetDistanceKey").value,
+        tempMinC: document.getElementById("tempMinC").value === ""
+          ? null
+          : Number(document.getElementById("tempMinC").value),
+        tempMaxC: document.getElementById("tempMaxC").value === ""
+          ? null
+          : Number(document.getElementById("tempMaxC").value)
+      };
+
+      // 2026-08新增：改用 postJsonToGasWithRetry()，內含 text/plain(避免CORS preflight)
+      // 與自動重試機制，處理GAS偶發的冷啟動/暫時性連線不穩定
+      postJsonToGasWithRetry(requestData)
+        .then(function (data) {
+          if (data.status !== "success") {
+            resultSection.style.display = "block";
+            resultSection.innerHTML = '<div class="error-box">計算失敗：' + data.message + "</div>";
+            return;
+          }
+          renderResult(data, requestData);
+        })
+        .catch(function (error) {
+          resultSection.style.display = "block";
+          resultSection.innerHTML = '<div class="error-box">' + getFriendlyFetchErrorMessage(error) + '</div>';
+        })
+        .finally(function () {
+          // 無論成功或失敗，按鈕都要恢復、Toast 都要收起
+          setCalculateButtonLoading(false);
+          hideLoadingToast();
+        });
+    }
+
+    // ===== 2026-08新增：訓練配速卡片(區塊2)獨立成函式，支援全馬(MP)/半馬(HMP)配速參考基準切換 =====
+    function renderTrainingPacesCardHtml(block2, paceBasis) {
+      const activeTrainingPaces = paceBasis === "hmp" ? block2.trainingPacesHalfMarathon : block2.trainingPaces;
+
+      let html = '<div class="card" id="trainingPacesCard">';
+      html += '<div class="card-title">訓練配速與心率區間</div>';
+
+      html += '<div class="field-group" style="margin-top:0;">';
+      html += '<label>配速參考基準</label>';
+      html += '<select id="paceBasisSelect" onchange="switchPaceBasis(this.value)">';
+      html += '<option value="mp"' + (paceBasis === "mp" ? " selected" : "") + '>全馬配速參考(MP)</option>';
+      html += '<option value="hmp"' + (paceBasis === "hmp" ? " selected" : "") + '>半馬配速參考(HMP)</option>';
+      html += '</select>';
+      html += '</div>';
+
+      PACE_ORDER.forEach(function (paceKey) {
+        const paceData = activeTrainingPaces[paceKey];
+        const isPacePrimary = paceData.primaryReference === "pace";
+
+        let paceDisplay;
+        if (paceData.paceSecPerKm !== undefined) {
+          paceDisplay = formatPaceString(paceData.paceSecPerKm);
+        } else {
+          paceDisplay = formatPaceString(paceData.paceMinSecPerKm) + " ~ " + formatPaceString(paceData.paceMaxSecPerKm);
+        }
+
+        let hrDisplay;
+        if (paceData.hrZoneMaxBpm === null) {
+          hrDisplay = paceData.hrZoneMinBpm + "+ bpm";
+        } else {
+          hrDisplay = paceData.hrZoneMinBpm + " ~ " + paceData.hrZoneMaxBpm + " bpm";
+        }
+
+        // 改用 Grid 固定欄寬佈局，配速欄與心率欄在每一列都會垂直對齊
+        html += '<div class="pace-card">';
+        html += '<div class="pace-name">' + PACE_LABELS[paceKey] + '</div>';
+        html += '<div class="metric-block ' + (isPacePrimary ? "primary" : "secondary") + '">' +
+          '<div class="metric-label">配速</div><div class="metric-value">' + paceDisplay + '</div></div>';
+        html += '<div class="metric-block ' + (isPacePrimary ? "secondary" : "primary") + '">' +
+          '<div class="metric-label">心率</div><div class="metric-value">' + hrDisplay + '</div></div>';
+        html += '</div>'; // end pace-card
+      });
+
+      html += '<div class="disclaimer-text">' +
+        (paceBasis === "hmp" ? STATIC_MESSAGES_ZH.pacesBasedOnHalfMarathonNotice : STATIC_MESSAGES_ZH.pacesBasedOnFullMarathonNotice) +
+        '</div>';
+      html += '<div class="disclaimer-text">' + STATIC_MESSAGES_ZH.easyPaceTooFastWarning + '</div>';
+      html += '<div class="disclaimer-text">' + STATIC_MESSAGES_ZH.hrrWatchSettingReminder + '</div>';
+
+      html += '</div>'; // end card
+      return html;
+    }
+
+    // 切換配速參考基準：只重繪訓練配速卡片本身，不影響其他區塊、不重新捲動畫面
+    function switchPaceBasis(basis) {
+      if (!window.lastBlock2Data) {
+        return;
+      }
+      const cardEl = document.getElementById("trainingPacesCard");
+      if (!cardEl) {
+        return;
+      }
+      cardEl.outerHTML = renderTrainingPacesCardHtml(window.lastBlock2Data, basis);
+    }
+
+    function renderResult(data, requestData) {
+      const resultSection = document.getElementById("resultSection");
+      const block1 = data.block1;
+      const block2 = data.block2;
+      const targetKey = requestData.targetDistanceKey;
+
+      // ===== 區塊3新增：暫存本次區塊1結果，供下方「完跑就好」預帶保守目標時間使用 =====
+      window.lastBlock1Data = block1;
+      // ===== 2026-08新增：暫存本次區塊2結果，供無賽事模式訓練配速基準比對「是否比預估快」使用 =====
+      window.lastBlock2Data = block2;
+      populateNoRaceBasePaceDefaults(block2.marathonPaceSecPerKm);
+
+      let html = "";
+
+      // --- 區塊1 主卡片：目標距離的三種目標時間 ---
+      html += '<div class="card">';
+      html += '<div class="card-title">' + DISTANCE_LABELS[targetKey] + ' 目標時間</div>';
+
+      html += '<div class="goal-row"><span class="goal-label">完跑目標(保守)</span>' +
+        '<span class="goal-value">' +
+        formatSecondsToTimeString(block1.targetDistanceGoals.conservativeLower) +
+        ' ~ ' +
+        formatSecondsToTimeString(block1.targetDistanceGoals.conservativeUpper) +
+        '</span></div>';
+
+      html += '<div class="goal-row"><span class="goal-label">可預期目標</span>' +
+        '<span class="goal-value">' + formatSecondsToTimeString(block1.targetDistanceGoals.expected) + '</span></div>';
+
+      html += '<div class="goal-row"><span class="goal-label">挑戰目標</span>' +
+        '<span class="goal-value">' + formatSecondsToTimeString(block1.targetDistanceGoals.challenge) + '</span></div>';
+
+      if (block1.showRiegelCrossLevelDisclaimer) {
+        html += '<div class="disclaimer-text">' + STATIC_MESSAGES_ZH.riegelCrossLevelDisclaimer + '</div>';
+      }
+
+      // --- 參考區塊：其餘三個距離的可預期目標，固定順序 5K→10K→半馬→全馬 ---
+      html += '<div class="reference-strip">';
+      DISTANCE_ORDER.forEach(function (distanceKey) {
+        if (distanceKey === targetKey) {
+          return;
+        }
+        html += '<div class="reference-item">' +
+          '<div class="ref-distance">' + DISTANCE_LABELS[distanceKey] + '</div>' +
+          '<div class="ref-time">' + formatSecondsToTimeString(block1.expectedTimesAllDistances[distanceKey]) + '</div>' +
+          '</div>';
+      });
+      html += '</div>';
+      html += '</div>'; // end card
+
+      // --- 區塊2：五種訓練強度(2026-08新增：可切換全馬MP/半馬HMP配速參考基準) ---
+      // 預設：目標賽事距離選半馬時預設顯示HMP，其餘(全馬/5K/10K)預設顯示MP
+      const initialPaceBasis = targetKey === "halfMarathon" ? "hmp" : "mp";
+      html += renderTrainingPacesCardHtml(block2, initialPaceBasis);
+
+      // --- 溫度提醒（僅在觸發時顯示） ---
+      if (block2.heatWarning) {
+        html += '<div class="notice-box">' +
+          formatHeatWarningMessage(block2.tempMinC, block2.tempMaxC) +
+          '</div>';
+      }
+
+      resultSection.style.display = "block";
+      resultSection.innerHTML = html;
+
+      // 計算完成，將畫面捲動定位到結果區塊
+      resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // ===================================================== //
+    // 區塊3新增：課表生成表單邏輯                                //
+    // ===================================================== //
+
+    // 頁面載入時先把常駐提示文字塞進畫面
+    document.getElementById("block3ToolPositioningNotice").innerHTML = BLOCK3_MESSAGES_ZH.toolPositioningNotice;
+    document.getElementById("block3DistanceRestrictionNotice").textContent = BLOCK3_MESSAGES_ZH.distanceRestrictionNotice;
+
+    // 排課模式切換：顯示對應欄位群組 + 模式說明文字
+    function toggleScheduleModeFields() {
+      const mode = document.getElementById("scheduleMode").value;
+      const raceModeFields = document.getElementById("raceModeFields");
+      const noRaceModeFields = document.getElementById("noRaceModeFields");
+      const notice = document.getElementById("scheduleModeNotice");
+
+      raceModeFields.classList.remove("active");
+      noRaceModeFields.classList.remove("active");
+      notice.classList.remove("active");
+
+      if (mode === "raceMode") {
+        raceModeFields.classList.add("active");
+        notice.textContent = BLOCK3_MESSAGES_ZH.raceModeNotice;
+        notice.classList.add("active");
+      } else if (mode === "noRaceMode") {
+        noRaceModeFields.classList.add("active");
+        notice.textContent = BLOCK3_MESSAGES_ZH.noRaceModeNotice;
+        notice.classList.add("active");
+      }
+    }
+    document.getElementById("scheduleMode").addEventListener("change", toggleScheduleModeFields);
+    toggleScheduleModeFields();
+
+    // 起訓日/賽事日 互斥顯示
+    function toggleStartDateInputMode() {
+      const mode = document.getElementById("startDateInputMode").value;
+      const raceDateField = document.getElementById("raceDateField");
+      const startDateField = document.getElementById("startDateField");
+
+      if (mode === "byRaceDate") {
+        raceDateField.classList.add("active");
+        startDateField.classList.remove("active");
+      } else {
+        raceDateField.classList.remove("active");
+        startDateField.classList.add("active");
+      }
+    }
+    document.getElementById("startDateInputMode").addEventListener("change", toggleStartDateInputMode);
+    toggleStartDateInputMode();
+
+    // 賽事目標二分路徑：切換引導文字，finishOnly時自動帶入區塊1保守目標上限
+    function toggleRaceGoalType() {
+      const goalType = document.getElementById("raceGoalType").value;
+      const notice = document.getElementById("raceGoalTypeNotice");
+
+      if (goalType === "finishOnly") {
+        notice.textContent = BLOCK3_MESSAGES_ZH.finishOnlyGuidance;
+
+        // 若區塊1已計算過，且目標距離跟課表目標距離一致，自動帶入conservativeUpper
+        if (window.lastBlock1Data) {
+          const raceDistanceKey = document.getElementById("targetRaceDistanceKey").value;
+          // 區塊1的 targetDistanceGoals 僅對應區塊1當時選擇的 targetDistanceKey，
+          // 僅在兩者一致時自動帶入，避免帶入錯誤距離的目標時間
+          const block1TargetKey = document.getElementById("targetDistanceKey").value;
+          if (block1TargetKey === raceDistanceKey) {
+            const upperSeconds = Math.round(window.lastBlock1Data.targetDistanceGoals.conservativeUpper);
+            document.getElementById("raceTargetHours").value = Math.floor(upperSeconds / 3600);
+            document.getElementById("raceTargetMinutes").value = Math.floor((upperSeconds % 3600) / 60);
+            document.getElementById("raceTargetSeconds").value = upperSeconds % 60;
+          }
+        }
+      } else {
+        notice.textContent = BLOCK3_MESSAGES_ZH.targetTimeGuidance;
+      }
+    }
+    document.getElementById("raceGoalType").addEventListener("change", toggleRaceGoalType);
+    document.getElementById("targetRaceDistanceKey").addEventListener("change", toggleRaceGoalType);
+    toggleRaceGoalType();
+
+    // ===== 2026-08新增：跑量起算點切換，顯示對應說明文字，並切換「上月跑量」欄位顯示 =====
+    function toggleVolumeStartMode() {
+      const mode = document.getElementById("raceVolumeStartMode").value;
+      const lastMonthField = document.getElementById("raceLastMonthVolumeField");
+      const notice = document.getElementById("raceVolumeStartModeNotice");
+
+      if (mode === "systemSuggested") {
+        lastMonthField.classList.remove("active");
+        notice.textContent = BLOCK3_MESSAGES_ZH.volumeStartModeSystemSuggestedNotice;
+      } else {
+        lastMonthField.classList.add("active");
+        notice.textContent = BLOCK3_MESSAGES_ZH.volumeStartModeLastMonthNotice;
+      }
+    }
+    document.getElementById("raceVolumeStartMode").addEventListener("change", toggleVolumeStartMode);
+    toggleVolumeStartMode();
+
+    // 無賽事模式：輕鬆跑者分級時，隱藏測試跑相關欄位
+    function toggleTrainingLevelFields() {
+      const level = document.getElementById("trainingLevel").value;
+      const testRunGroup = document.getElementById("testRunGroup");
+
+      if (level === "easyRunner") {
+        testRunGroup.classList.remove("active");
+      } else {
+        testRunGroup.classList.add("active");
+      }
+    }
+    document.getElementById("trainingLevel").addEventListener("change", toggleTrainingLevelFields);
+    toggleTrainingLevelFields();
+
+    // ===== 2026-08新增：無賽事模式訓練配速基準(MP)可覆寫 =====
+    // 依區塊2算出的全馬等值配速，換算成 分/秒 並帶入覆寫欄位，作為使用者可編輯的預設值
+    function populateNoRaceBasePaceDefaults(mpSecPerKm) {
+      const rounded = Math.round(mpSecPerKm);
+      document.getElementById("noRaceBasePaceMinutes").value = Math.floor(rounded / 60);
+      document.getElementById("noRaceBasePaceSeconds").value = rounded % 60;
+      checkNoRaceBasePaceAgainstEstimate();
+    }
+
+    // 檢查使用者覆寫的配速是否比系統估算值快，快的話即時顯示提醒(僅前端提示，
+    // 實際判斷仍以後端回傳的 customBaseFasterThanEstimated 為準，見 renderScheduleResult())
+    function checkNoRaceBasePaceAgainstEstimate() {
+      const notice = document.getElementById("noRaceBasePaceFasterWarning");
+      if (!window.lastBlock2Data) {
+        notice.classList.remove("active");
+        return;
+      }
+      const minutesVal = document.getElementById("noRaceBasePaceMinutes").value;
+      const secondsVal = document.getElementById("noRaceBasePaceSeconds").value;
+      if (minutesVal === "" && secondsVal === "") {
+        notice.classList.remove("active");
+        return;
+      }
+      const customSecPerKm = (Number(minutesVal) || 0) * 60 + (Number(secondsVal) || 0);
+      const estimatedSecPerKm = window.lastBlock2Data.marathonPaceSecPerKm;
+      if (customSecPerKm > 0 && customSecPerKm < estimatedSecPerKm) {
+        notice.textContent = BLOCK3_MESSAGES_ZH.customBasePaceFasterWarning;
+        notice.classList.add("active");
+      } else {
+        notice.classList.remove("active");
+      }
+    }
+    document.getElementById("noRaceBasePaceMinutes").addEventListener("input", checkNoRaceBasePaceAgainstEstimate);
+    document.getElementById("noRaceBasePaceSeconds").addEventListener("input", checkNoRaceBasePaceAgainstEstimate);
+
+    // --- 產出課表按鈕 loading 狀態控制 ---
+    function setGenerateScheduleButtonLoading(isLoading) {
+      const btn = document.getElementById("generateScheduleBtn");
+      btn.disabled = isLoading;
+      btn.textContent = isLoading ? "產出中..." : "產出課表";
+    }
+
+    // ===== 月跑量上限 vs 漢森參考範圍：即時驗證提示(僅raceMode，2026-08新增) =====
+    function checkVolumeCapAgainstReference() {
+      const notice = document.getElementById("volumeCapReferenceNotice");
+      const distKey = document.getElementById("targetRaceDistanceKey").value;
+      const capRaw = document.getElementById("racePersonalMonthlyVolumeCapKm").value;
+      const ref = MONTHLY_VOLUME_REFERENCE_ZH[distKey];
+
+      if (capRaw === "" || !ref) {
+        notice.classList.remove("active");
+        return;
+      }
+      const capVal = Number(capRaw);
+      if (capVal > ref.max) {
+        notice.textContent = "你設定的月跑量上限(" + capVal + "km)已超出一般市民跑者的" + ref.label +
+          "參考範圍(每月" + ref.min + "~" + ref.max + "km)。這類高跑量計畫比較適合已有進階目標的跑者，" +
+          "建議諮詢專業教練協助規劃；本工具仍會依你設定的數字產出課表。";
+        notice.classList.add("active");
+      } else {
+        notice.classList.remove("active");
+      }
+    }
+    document.getElementById("racePersonalMonthlyVolumeCapKm").addEventListener("input", checkVolumeCapAgainstReference);
+    document.getElementById("targetRaceDistanceKey").addEventListener("change", checkVolumeCapAgainstReference);
+
+    // 無賽事模式起始日期：預設今天，可覆寫
+    (function setDefaultNoRaceStartDate() {
+      const todayStr = formatDateYMD(new Date());
+      document.getElementById("noRaceStartDate").value = todayStr;
+    })();
+
+    function callGenerateSchedule() {
+      const scheduleResultSection = document.getElementById("scheduleResultSection");
+      const scheduleMode = document.getElementById("scheduleMode").value;
+
+      if (scheduleMode === "") {
+        scheduleResultSection.style.display = "block";
+        scheduleResultSection.innerHTML = '<div class="error-box">請先選擇排課模式(有賽事模式 / 無賽事模式)。</div>';
+        return;
+      }
+
+      const rhrRawValue = document.getElementById("rhr").value;
+      if (rhrRawValue === "" || rhrRawValue === null) {
+        scheduleResultSection.style.display = "block";
+        scheduleResultSection.innerHTML = '<div class="error-box">請先在上方填寫靜息心率(RHR)等生理狀態評估欄位。</div>';
+        return;
+      }
+
+      // raceMode 的月跑量上限現為必填(v2峰值公式=上限÷4，不能留空)
+      if (scheduleMode === "raceMode") {
+        const capRawCheck = document.getElementById("racePersonalMonthlyVolumeCapKm").value;
+        if (capRawCheck === "") {
+          scheduleResultSection.style.display = "block";
+          scheduleResultSection.innerHTML = '<div class="error-box">請填寫「月跑量上限」，這是峰值週跑量計算的必要數字。</div>';
+          return;
+        }
+      }
+
+      // 2026-08新增：無賽事模式改為「本月預計跑量區間」概念，上限值現為必填
+      if (scheduleMode === "noRaceMode") {
+        const noRaceCapRawCheck = document.getElementById("noRacePersonalMonthlyVolumeCapKm").value;
+        if (noRaceCapRawCheck === "") {
+          scheduleResultSection.style.display = "block";
+          scheduleResultSection.innerHTML = '<div class="error-box">請填寫「本月預計跑量區間 - 上限值」，這是計算範圍所需的必要數字。</div>';
+          return;
+        }
+      }
+
+      setGenerateScheduleButtonLoading(true);
+      showLoadingToast();
+
+      const anchorHours = Number(document.getElementById("anchorHours").value) || 0;
+      const anchorMinutes = Number(document.getElementById("anchorMinutes").value) || 0;
+      const anchorSeconds = Number(document.getElementById("anchorSeconds").value) || 0;
+
+      // 共用欄位(比照 callCalculate())：即使 raceMode 理論上不需要最近成績，
+      // Martin定案前端仍一律帶值，doPost流程不因scheduleMode而放寬必填規則
+      const requestData = {
+        rhr: Number(rhrRawValue),
+        maxHrMode: document.getElementById("maxHrMode").value,
+        maxHr: Number(document.getElementById("maxHr").value),
+        age: Number(document.getElementById("age").value),
+        anchorDistanceKey: document.getElementById("anchorDistanceKey").value,
+        anchorTimeSeconds: anchorHours * 3600 + anchorMinutes * 60 + anchorSeconds,
+        targetDistanceKey: document.getElementById("targetDistanceKey").value,
+        tempMinC: document.getElementById("tempMinC").value === "" ? null : Number(document.getElementById("tempMinC").value),
+        tempMaxC: document.getElementById("tempMaxC").value === "" ? null : Number(document.getElementById("tempMaxC").value),
+        scheduleMode: scheduleMode
+      };
+
+      if (scheduleMode === "raceMode") {
+        const raceTargetHours = Number(document.getElementById("raceTargetHours").value) || 0;
+        const raceTargetMinutes = Number(document.getElementById("raceTargetMinutes").value) || 0;
+        const raceTargetSeconds = Number(document.getElementById("raceTargetSeconds").value) || 0;
+
+        requestData.raceMode = {
+          targetRaceDistanceKey: document.getElementById("targetRaceDistanceKey").value,
+          raceWeeks: Number(document.getElementById("raceWeeks").value),
+          startDateInputMode: document.getElementById("startDateInputMode").value,
+          raceDate: document.getElementById("raceDate").value || null,
+          startDate: document.getElementById("startDate").value || null,
+          raceGoalType: document.getElementById("raceGoalType").value,
+          targetCompletionTimeSeconds: raceTargetHours * 3600 + raceTargetMinutes * 60 + raceTargetSeconds,
+          volumeStartMode: document.getElementById("raceVolumeStartMode").value,
+          lastMonthVolumeKm: Number(document.getElementById("raceLastMonthVolumeKm").value),
+          personalMonthlyVolumeCapKm: Number(document.getElementById("racePersonalMonthlyVolumeCapKm").value)
+        };
+      } else if (scheduleMode === "noRaceMode") {
+        const trainingLevel = document.getElementById("trainingLevel").value;
+
+        // 2026-08新增：訓練配速基準覆寫值，分/秒欄位皆空時視為不覆寫(null)，沿用區塊2估算值
+        const basePaceMinutes = Number(document.getElementById("noRaceBasePaceMinutes").value) || 0;
+        const basePaceSeconds = Number(document.getElementById("noRaceBasePaceSeconds").value) || 0;
+        const customBasePaceSecPerKm = (basePaceMinutes > 0 || basePaceSeconds > 0)
+          ? (basePaceMinutes * 60 + basePaceSeconds)
+          : null;
+
+        requestData.noRaceMode = {
+          trainingLevel: trainingLevel,
+          lastMonthVolumeKm: Number(document.getElementById("noRaceLastMonthVolumeKm").value),
+          personalMonthlyVolumeCapKm: document.getElementById("noRacePersonalMonthlyVolumeCapKm").value === ""
+            ? null
+            : Number(document.getElementById("noRacePersonalMonthlyVolumeCapKm").value),
+          customBasePaceSecPerKm: customBasePaceSecPerKm,
+          testRunEnabled: trainingLevel !== "easyRunner" && document.getElementById("testRunEnabled").checked,
+          testRunDistanceKey: document.getElementById("testRunDistanceKey").value,
+          preTestDayChoice: document.getElementById("preTestDayChoice").value
+        };
+      }
+
+      // 2026-08新增：改用 postJsonToGasWithRetry()，內含 text/plain(避免CORS preflight)
+      // 與自動重試機制，處理GAS偶發的冷啟動/暫時性連線不穩定
+      postJsonToGasWithRetry(requestData)
+        .then(function (data) {
+          if (data.status !== "success") {
+            scheduleResultSection.style.display = "block";
+            scheduleResultSection.innerHTML = '<div class="error-box">課表產出失敗：' + data.message + "</div>";
+            return;
+          }
+          renderScheduleResult(data.block3);
+        })
+        .catch(function (error) {
+          scheduleResultSection.style.display = "block";
+          scheduleResultSection.innerHTML = '<div class="error-box">' + getFriendlyFetchErrorMessage(error) + '</div>';
+        })
+        .finally(function () {
+          setGenerateScheduleButtonLoading(false);
+          hideLoadingToast();
+        });
+    }
+
+    /**
+     * 2026-08新增：畫面渲染與三種匯出格式(csv/ics/txt)共用的「每日課表資料」建構函式，單一資料來源。
+     * 產出每一個真實課表日(不含第一週的顯示用休息墊檔列)的完整資料，
+     * 「比賽週跑量重算」「測試跑覆寫」等調整邏輯只在這裡算一次，畫面跟三種匯出格式都吃同一份，
+     * 避免像之前W4測試跑週跑量、比賽日跑量未扣除那類「兩處各自實作、數字兜不起來」的風險。
+     *
+     * @param {Object} block3 後端回傳的block3物件
+     * @param {string} scheduleStartDate 課表起始日 "YYYY-MM-DD"
+     * @return {Object} { records: Array, lastWeekAdjustedTotal: number|null }
+     *   records每筆包含：
+     *   - date, weekNumber, weekTheme
+     *   - sessionTypeKey(rest/easy/lsd/tempo/strength/interval/testRun/raceDay)
+     *   - exportTypeLabel(匯出用課表類型，比照Martin另一套系統的7種用詞+testRun/raceDay自訂詞)
+     *   - displayNameZh(畫面用中文名稱)
+     *   - distanceKmDisplay(畫面顯示用，2026-08起與後端一致改為整數km精度)
+     *   - distanceKmExport(整數，匯出格式專用)
+     *   - contentHtml/contentPlain(配速心率或品質課拆解，HTML版本供畫面用、純文字版本供匯出用)
+     *   - remarkText(備註提醒，純文字)
+     *   - noteTextPlain(contentPlain+remarkText合併，供csv/ics/txt的單一備註欄位使用)
+     */
+    function buildExportableDayRecords(block3, scheduleStartDate) {
+      const isRaceMode = block3.scheduleMode === "raceMode";
+
+      // 比賽週(最後一週)：扣掉比賽日與休息日後，剩餘訓練日平均分配跑量(整數)
+      let lastWeekEvenKm = null;
+      let lastWeekAdjustedTotal = null;
+      if (isRaceMode) {
+        const lastWeekIdx = block3.weeks.length - 1;
+        const lastWeek = block3.weeks[lastWeekIdx];
+        let numTrainingDays = 0;
+        for (let offset = 0; offset < 7; offset++) {
+          const actualDate = addDaysToDateString(scheduleStartDate, lastWeekIdx * 7 + offset);
+          const isThisRaceDay = formatDateYMD(actualDate) === block3.raceDate;
+          const day = lastWeek.days[slotIndexFromRealWeekday(actualDate)];
+          if (!isThisRaceDay && day.sessionType !== "rest") {
+            numTrainingDays++;
+          }
+        }
+        lastWeekEvenKm = Math.floor(lastWeek.weeklyVolumeKm / numTrainingDays);
+        lastWeekAdjustedTotal = lastWeekEvenKm * numTrainingDays;
+      }
+
+      const raceDistanceKeyForExport = document.getElementById("targetRaceDistanceKey")
+        ? document.getElementById("targetRaceDistanceKey").value
+        : null;
+
+      const records = [];
+
+      block3.weeks.forEach(function (week, weekIdx) {
+        const isLastWeek = isRaceMode && weekIdx === block3.weeks.length - 1;
+        const testRunEnabledThisWeek = !isRaceMode && weekIdx === 3 && !!block3.testRunInfo;
+        const weekTheme = buildWeekThemeText(week, isRaceMode, testRunEnabledThisWeek);
+
+        for (let offset = 0; offset < 7; offset++) {
+          const actualDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 + offset);
+          const dateStr = formatDateYMD(actualDate);
+          const day = week.days[slotIndexFromRealWeekday(actualDate)];
+          const isRaceDay = isRaceMode && dateStr === block3.raceDate;
+
+          let sessionTypeKey, displayNameZh, distanceKmDisplay, distanceKmExport, contentHtml, contentPlain, remarkText;
+
+          if (isRaceDay) {
+            sessionTypeKey = "raceDay";
+            displayNameZh = "比賽日！";
+            distanceKmDisplay = 0; // 畫面上原本行為：比賽日不顯示距離數字，距離資訊放在contentText文字裡
+            distanceKmExport = EXPORT_RACE_DISTANCE_KM[raceDistanceKeyForExport] || 0;
+            contentHtml = DISTANCE_LABELS[raceDistanceKeyForExport] || "";
+            contentPlain = contentHtml;
+            remarkText = RACE_DAY_REMARK_ZH;
+          } else if (day.sessionType === "rest") {
+            sessionTypeKey = "rest";
+            displayNameZh = "休息";
+            distanceKmDisplay = 0;
+            distanceKmExport = 0;
+            contentHtml = "";
+            contentPlain = "";
+            remarkText = SESSION_REMARK_ZH.rest;
+          } else if (isLastWeek) {
+            // 比賽週：扣掉比賽日與休息日後，剩餘訓練日一律平均分配跑量，強度以輕鬆跑心率為準
+            sessionTypeKey = "easy";
+            displayNameZh = "輕鬆跑";
+            distanceKmDisplay = lastWeekEvenKm;
+            distanceKmExport = lastWeekEvenKm;
+            const lastWeekPaceInfo = block3.trainingPaces.easy;
+            const lastWeekHrText = lastWeekPaceInfo.hrZoneMinBpm + "~" + lastWeekPaceInfo.hrZoneMaxBpm + " bpm";
+            const lastWeekPaceText = formatPaceString(lastWeekPaceInfo.paceMinSecPerKm) + "~" + formatPaceString(lastWeekPaceInfo.paceMaxSecPerKm);
+            contentPlain = "心率" + lastWeekHrText + "（配速參考" + lastWeekPaceText + "）";
+            contentHtml = "<strong>心率" + lastWeekHrText + "</strong>（配速參考" + lastWeekPaceText + "）";
+            remarkText = SESSION_REMARK_ZH.easy;
+          } else if (day.sessionType === "testRun") {
+            sessionTypeKey = "testRun";
+            displayNameZh = SESSION_DISPLAY_NAME_ZH.testRun;
+            distanceKmDisplay = day.testRunDistanceKey === "fiveK" ? 5 : 10;
+            distanceKmExport = distanceKmDisplay;
+            contentHtml = "";
+            contentPlain = "";
+            remarkText = SESSION_REMARK_ZH.testRun;
+          } else if (day.sessionType === "tempo" || day.sessionType === "strength" || day.sessionType === "interval") {
+            sessionTypeKey = day.sessionType;
+            displayNameZh = SESSION_DISPLAY_NAME_ZH[day.sessionType];
+            distanceKmDisplay = day.distanceKm;
+            distanceKmExport = roundToWholeKm(day.distanceKm);
+            contentPlain = buildQualityBreakdownText(day.sessionType, day.distanceKm, block3.trainingPaces[day.sessionType].paceSecPerKm);
+            contentHtml = "<strong>" + contentPlain + "</strong>";
+            remarkText = SESSION_REMARK_ZH[day.sessionType];
+          } else {
+            // easy / lsd
+            sessionTypeKey = day.sessionType;
+            displayNameZh = SESSION_DISPLAY_NAME_ZH[day.sessionType];
+            distanceKmDisplay = day.distanceKm;
+            distanceKmExport = roundToWholeKm(day.distanceKm);
+            const paceInfo = block3.trainingPaces[day.sessionType];
+            const paceText = formatPaceString(paceInfo.paceMinSecPerKm) + "~" + formatPaceString(paceInfo.paceMaxSecPerKm);
+            const hrText = paceInfo.hrZoneMinBpm + "~" + paceInfo.hrZoneMaxBpm + " bpm";
+            contentPlain = "心率" + hrText + "（配速參考" + paceText + "）";
+            contentHtml = "<strong>心率" + hrText + "</strong>（配速參考" + paceText + "）";
+            remarkText = SESSION_REMARK_ZH[day.sessionType];
+          }
+
+          records.push({
+            date: dateStr,
+            weekNumber: week.weekNumber,
+            weekTheme: weekTheme,
+            sessionTypeKey: sessionTypeKey,
+            exportTypeLabel: EXPORT_SESSION_TYPE_LABELS[sessionTypeKey],
+            displayNameZh: displayNameZh,
+            distanceKmDisplay: distanceKmDisplay,
+            distanceKmExport: distanceKmExport,
+            contentHtml: contentHtml,
+            contentPlain: contentPlain,
+            remarkText: remarkText,
+            noteTextPlain: [contentPlain, remarkText].filter(Boolean).join("；")
+          });
+        }
+      });
+
+      return { records: records, lastWeekAdjustedTotal: lastWeekAdjustedTotal };
+    }
+
+    function renderScheduleResult(block3) {
+      const scheduleResultSection = document.getElementById("scheduleResultSection");
+
+      if (!block3) {
+        scheduleResultSection.style.display = "block";
+        scheduleResultSection.innerHTML = '<div class="error-box">課表資料異常，請重新產出。</div>';
+        return;
+      }
+
+      const isRaceMode = block3.scheduleMode === "raceMode";
+      // 起始日：raceMode 用後端算好的 startDate；noRaceMode 用表單上使用者填的起始日期
+      const scheduleStartDate = isRaceMode
+        ? block3.startDate
+        : (document.getElementById("noRaceStartDate").value || formatDateYMD(new Date()));
+
+      // ===== 2026-08新增：第一週顯示固定從週一開始 =====
+      // 背景：課表起始日不見得是週一(例如週四起跑)，原本畫面就直接從起始日當天開始顯示，
+      // 導致「第一週」畫面上看起來像是從週四才開始，容易造成混淆(雖然當天排間歇本身沒有錯，
+      // 只是單純日期起點的顯示問題)。
+      // 修正：僅針對第一週(weekIdx===0)，在正式資料前面墊上「起始日所在那一週、週一到起始日前一天」
+      // 的休息列(純顯示用，不對應任何實際課表資料、不影響跑量或後續週次的日期與資料對應關係)，
+      // 讓每一份課表的第一週視覺上都固定從週一開始。第二週以後的週次邊界完全不變。
+      const firstWeekPaddingDays = slotIndexFromRealWeekday(new Date(scheduleStartDate + "T00:00:00"));
+
+      // 2026-08新增：改用共用函式buildExportableDayRecords()一次算出所有每日資料，
+      // 畫面渲染與匯出功能(csv/ics/txt)都吃這份陣列，原本各自實作的「比賽週跑量重算」邏輯
+      // 已移入該函式內，此處不再重複計算
+      const exportResult = buildExportableDayRecords(block3, scheduleStartDate);
+      const exportRecords = exportResult.records;
+      const lastWeekAdjustedTotal = exportResult.lastWeekAdjustedTotal;
+      let exportRecordCursor = 0;
+
+      // 暫存供匯出按鈕使用，確保匯出的數字跟畫面上顯示的完全一致(同一份資料，不重算)
+      window.lastBlock3Data = block3;
+      window.lastScheduleStartDate = scheduleStartDate;
+      window.lastExportRecords = exportRecords;
+
+      // --- 總跑量 / 月跑量彙總(每4週視為一個月) ---
+      let totalVolumeKm = 0;
+      const monthlyTotals = []; // [{label, volumeKm, startLabel, endLabel}]
+      block3.weeks.forEach(function (week, idx) {
+        const effectiveVolumeKm = (isRaceMode && idx === block3.weeks.length - 1) ? lastWeekAdjustedTotal : week.weeklyVolumeKm;
+        totalVolumeKm += effectiveVolumeKm;
+        const monthIdx = Math.floor(idx / 4);
+        if (!monthlyTotals[monthIdx]) {
+          monthlyTotals[monthIdx] = { volumeKm: 0, firstWeek: week.weekNumber, lastWeek: week.weekNumber };
+        }
+        monthlyTotals[monthIdx].volumeKm = roundTo1Decimal(monthlyTotals[monthIdx].volumeKm + effectiveVolumeKm);
+        monthlyTotals[monthIdx].lastWeek = week.weekNumber;
+      });
+      totalVolumeKm = roundTo1Decimal(totalVolumeKm);
+
+      let html = "";
+
+      // --- 課表摘要卡片 ---
+      html += '<div class="card">';
+      html += '<div class="card-title">課表摘要</div>';
+
+      if (isRaceMode) {
+        html += '<div class="goal-row"><span class="goal-label">起訓日</span><span class="goal-value">' + block3.startDate + '</span></div>';
+        html += '<div class="goal-row"><span class="goal-label">賽事日</span><span class="goal-value">' + block3.raceDate + '</span></div>';
+      }
+      if (isRaceMode && block3.basePaceType === "HMP") {
+        html += '<div class="goal-row"><span class="goal-label">節奏跑基準配速(HMP半馬配速)</span><span class="goal-value">' + formatPaceString(block3.basePaceSecPerKm) + '</span></div>';
+        html += '<div class="disclaimer-text">全馬等值配速(MP)參考值：' + formatPaceString(block3.marathonPaceSecPerKm) + '，訓練強度以上方HMP為準，非此數字。</div>';
+      } else {
+        html += '<div class="goal-row"><span class="goal-label">節奏跑基準配速(MP全馬配速)</span><span class="goal-value">' + formatPaceString(block3.basePaceSecPerKm || block3.marathonPaceSecPerKm) + '</span></div>';
+        // 2026-08新增：無賽事模式訓練配速基準若被使用者覆寫成比預估值快，顯示斟酌提醒
+        if (!isRaceMode && block3.customBaseFasterThanEstimated) {
+          html += '<div class="notice-box info" style="margin-top:12px;">' + BLOCK3_MESSAGES_ZH.customBasePaceFasterWarning + '</div>';
+        }
+      }
+      html += '<div class="goal-row"><span class="goal-label">全期總跑量</span><span class="goal-value">' + totalVolumeKm + ' km</span></div>';
+
+      if (isRaceMode && block3.lastMonthExceedsPeak) {
+        html += '<div class="notice-box info" style="margin-top:12px;">你填寫的上月跑量週均值，已經超過這次課表設定的峰值週跑量。這代表這份課表相對於你目前的跑量，其實是持平或甚至是減量，而不是逐漸增加；若這不是你的預期，可以提高月跑量上限重新產出。</div>';
+      }
+
+      html += '<div class="disclaimer-text" style="margin-top:12px;">' + (isRaceMode ? "各月跑量：" : "本月跑量：") + '</div>';
+      monthlyTotals.forEach(function (m, idx) {
+        const label = monthlyTotals.length > 1 ? ("第" + (idx + 1) + "月(第" + m.firstWeek + "~" + m.lastWeek + "週)") : "本月(第" + m.firstWeek + "~" + m.lastWeek + "週)";
+        html += '<div class="goal-row"><span class="goal-label">' + label + '</span><span class="goal-value" style="font-size:14px;">' + m.volumeKm + ' km</span></div>';
+      });
+      html += '</div>'; // end card
+
+      // --- 每週課表：週次分隔條 + 單行式記錄項目(比照 Martin 另一套訓練回報系統的排版) ---
+      html += '<div class="card">';
+      html += '<div class="card-title">每週課表</div>';
+
+      block3.weeks.forEach(function (week, weekIdx) {
+        const isFirstWeek = weekIdx === 0;
+        // 2026-08新增：第一週的標頭起始日改用墊過的週一，其餘週次不變
+        const weekStartDate = isFirstWeek
+          ? addDaysToDateString(scheduleStartDate, -firstWeekPaddingDays)
+          : addDaysToDateString(scheduleStartDate, weekIdx * 7);
+        const weekEndDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 + 6);
+        const isLastWeek = isRaceMode && weekIdx === block3.weeks.length - 1;
+        const displayedWeeklyVolumeKm = isLastWeek ? lastWeekAdjustedTotal : week.weeklyVolumeKm;
+
+        // 2026-08新增：週標頭補上週主題文字(沿用buildWeekThemeText()同一套規則，
+        // 該函式回傳格式為「第X週：主題文字」，這裡只取「：」後面的主題本文，
+        // 避免跟標頭前面已經顯示過的「第X週」重複)
+        const weekThemeThisWeekTestRun = !isRaceMode && weekIdx === 3 && !!block3.testRunInfo;
+        const weekThemeFullText = buildWeekThemeText(week, isRaceMode, weekThemeThisWeekTestRun);
+        const weekThemeBodyText = weekThemeFullText.replace(/^第\d+週：/, "");
+
+        html += '<div class="sched-week-header">第' + week.weekNumber + '週　' +
+          formatDateShort(weekStartDate) + ' ~ ' + formatDateShort(weekEndDate) +
+          '　（計畫 ' + displayedWeeklyVolumeKm + 'K・' + weekThemeBodyText + '）</div>';
+
+        // 2026-08新增：第一週在正式資料前，先墊上「休息」列，讓第一週固定從週一開始顯示，
+        // 這些墊上的日期不對應任何實際課表資料(純顯示用)
+        if (isFirstWeek && firstWeekPaddingDays > 0) {
+          for (let padOffset = 0; padOffset < firstWeekPaddingDays; padOffset++) {
+            const paddedDate = addDaysToDateString(scheduleStartDate, padOffset - firstWeekPaddingDays);
+            html += '<div class="sched-record-item">' +
+              '<span class="sched-record-time">[' + formatDateShort(paddedDate) + ']</span> ' +
+              '<span class="sched-record-line1"><strong>休息</strong></span>' +
+              '</div>';
+          }
+        }
+
+        for (let offset = 0; offset < 7; offset++) {
+          const actualDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 + offset);
+          const dateLabel = formatDateShort(actualDate);
+
+          // 2026-08新增：直接取用buildExportableDayRecords()算好的資料，不再重複判斷
+          const record = exportRecords[exportRecordCursor];
+          exportRecordCursor++;
+
+          const nameText = record.displayNameZh;
+          const kmValue = record.distanceKmDisplay;
+          const contentText = record.contentHtml;
+          const remarkText = record.remarkText;
+
+          // 第一行：[日期] 課表名稱 - 距離K，粗體放大；第二行：拆解/配速心率內容；第三行：提醒文字
+          html += '<div class="sched-record-item">' +
+            '<span class="sched-record-time">[' + dateLabel + ']</span> ' +
+            '<span class="sched-record-line1">' +
+            '<strong>' + nameText + (kmValue > 0 ? ' - ' + kmValue + 'K' : '') + '</strong>' +
+            '</span>' +
+            (contentText ? '<span class="sched-record-content">' + contentText + '</span>' : '') +
+            (remarkText ? '<span class="sched-record-note">' + remarkText + '</span>' : '') +
+            '</div>';
+        }
+      });
+
+      html += '</div>'; // end card
+
+      // --- 課表產出後提示文字(僅限有賽事模式) ---
+      if (isRaceMode) {
+        html += '<div class="notice-box info">';
+        BLOCK3_MESSAGES_ZH.postScheduleNotices.forEach(function (notice, idx) {
+          html += (idx + 1) + '. ' + notice + '<br>';
+        });
+        html += '</div>';
+      }
+
+      // ===== 2026-08新增：匯出功能(CSV/ICS/TXT) =====
+      html += '<div class="card">';
+      html += '<div class="card-title">匯出課表</div>';
+      html += '<div class="notice-box info">' + BLOCK3_MESSAGES_ZH.icsImportGuidance + '</div>';
+      html += '<div class="export-btn-group">';
+      html += '<button class="export-btn" onclick="exportScheduleCsv()">匯出 CSV</button>';
+      html += '<button class="export-btn" onclick="exportScheduleIcs()">匯出 ICS(日曆)</button>';
+      html += '<button class="export-btn" onclick="exportScheduleTxt()">匯出 TXT</button>';
+      html += '</div>';
+      html += '</div>';
+
+      scheduleResultSection.style.display = "block";
+      scheduleResultSection.innerHTML = html;
+      scheduleResultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // ===================================================== //
+    // 2026-08新增：匯出功能 - CSV / ICS / TXT 產生與下載          //
+    // ===================================================== //
+
+    // CSV欄位跳脫：內容含逗號、雙引號、換行時，用雙引號包起來，內部雙引號改成兩個雙引號
+    function csvEscapeField(value) {
+      const str = String(value);
+      if (str.indexOf(",") !== -1 || str.indexOf('"') !== -1 || str.indexOf("\n") !== -1) {
+        return '"' + str.replace(/"/g, '""') + '"';
+      }
+      return str;
+    }
+
+    // 比照Martin另一套訓練回報系統的CSV格式：日期,週主題,課表類型,預計里程,課表備註
+    // 開頭加UTF-8 BOM(\uFEFF)，避免Excel開啟中文亂碼；換行使用\r\n(CSV標準)
+    function buildCsvContent(records) {
+      const header = ["日期", "週主題", "課表類型", "預計里程", "課表備註"];
+      const lines = [header.map(csvEscapeField).join(",")];
+      records.forEach(function (r) {
+        lines.push([
+          r.date,
+          r.weekTheme,
+          r.exportTypeLabel,
+          String(r.distanceKmExport),
+          r.noteTextPlain
+        ].map(csvEscapeField).join(","));
+      });
+      return "\uFEFF" + lines.join("\r\n");
+    }
+
+    // ICS文字跳脫(RFC5545)：反斜線、分號、逗號、換行都要跳脫
+    function icsEscapeText(str) {
+      return String(str)
+        .replace(/\\/g, "\\\\")
+        .replace(/;/g, "\\;")
+        .replace(/,/g, "\\,")
+        .replace(/\n/g, "\\n");
+    }
+
+    // ICS換行規則(RFC5545)：每行含CRLF不得超過75 octets(位元組)，超過需換行接續，
+    // 接續行以一個空白開頭；用TextEncoder依UTF-8位元組長度切割，避免把中文字元從中間切斷
+    function icsFoldLine(line) {
+      const encoder = new TextEncoder();
+      if (encoder.encode(line).length <= 75) {
+        return line;
+      }
+      const maxBytes = 73; // 保留一點餘裕在75 octet限制內
+      const chunks = [];
+      let current = [];
+      let currentBytes = 0;
+      for (const ch of line) {
+        const chBytes = encoder.encode(ch).length;
+        const limit = chunks.length === 0 ? maxBytes : maxBytes - 1; // 接續行開頭多一個空白佔1 byte
+        if (currentBytes + chBytes > limit) {
+          chunks.push(current.join(""));
+          current = [];
+          currentBytes = 0;
+        }
+        current.push(ch);
+        currentBytes += chBytes;
+      }
+      if (current.length > 0) {
+        chunks.push(current.join(""));
+      }
+      return chunks.map(function (chunk, idx) { return idx === 0 ? chunk : " " + chunk; }).join("\r\n");
+    }
+
+    function formatDateForIcs(dateStr) {
+      return dateStr.replace(/-/g, "");
+    }
+
+    // 建立標準ICS行事曆檔，每一天一個全天事件(VALUE=DATE，不含時間/時區，維持單純)
+    // 休息日也一併匯出(Martin確認：休息也是訓練的一部分)
+    function buildIcsContent(records) {
+      const nowStamp = formatDateYMD(new Date()).replace(/-/g, "") + "T000000Z";
+      const lines = [];
+      lines.push("BEGIN:VCALENDAR");
+      lines.push("VERSION:2.0");
+      lines.push("PRODID:-//RunnerPaceCalculator//Schedule Export//ZH-TW");
+      lines.push("CALSCALE:GREGORIAN");
+
+      records.forEach(function (r, idx) {
+        const summary = r.exportTypeLabel + (r.distanceKmExport > 0 ? " - " + r.distanceKmExport + "K" : "");
+        const description = r.weekTheme + "\n" + r.noteTextPlain;
+        const dtEndDate = formatDateYMD(addDaysToDateString(r.date, 1));
+
+        lines.push("BEGIN:VEVENT");
+        lines.push(icsFoldLine("UID:rcg-" + r.date + "-" + idx + "@runner-pace-calculator"));
+        lines.push(icsFoldLine("DTSTAMP:" + nowStamp));
+        lines.push("DTSTART;VALUE=DATE:" + formatDateForIcs(r.date));
+        lines.push("DTEND;VALUE=DATE:" + formatDateForIcs(dtEndDate));
+        lines.push(icsFoldLine("SUMMARY:" + icsEscapeText(summary)));
+        lines.push(icsFoldLine("DESCRIPTION:" + icsEscapeText(description)));
+        lines.push("END:VEVENT");
+      });
+
+      lines.push("END:VCALENDAR");
+      return lines.join("\r\n") + "\r\n";
+    }
+
+    // 純文字格式：依週分段，每天一行，方便直接閱讀或貼到記事本
+    function buildTxtContent(records, title) {
+      const lines = [];
+      lines.push(title);
+      lines.push("");
+      let currentWeek = null;
+      records.forEach(function (r) {
+        if (r.weekNumber !== currentWeek) {
+          currentWeek = r.weekNumber;
+          if (lines.length > 2) {
+            lines.push("");
+          }
+          lines.push("── " + r.weekTheme + " ──");
+        }
+        const distanceText = r.distanceKmExport > 0 ? r.distanceKmExport + "K" : "";
+        lines.push(
+          "[" + r.date + "] " + r.exportTypeLabel + (distanceText ? " - " + distanceText : "") +
+          (r.noteTextPlain ? "：" + r.noteTextPlain : "")
+        );
+      });
+      return lines.join("\n");
+    }
+
+    // 觸發瀏覽器下載檔案(Blob + <a download>)；手機瀏覽器的下載行為請Martin實際測試，
+    // 桌機與多數新版行動瀏覽器沒問題，較舊版iOS Safari對這個寫法支援度可能較差
+    function triggerFileDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+
+    // 檔名規則：跑者課表_起始日_結束日.副檔名
+    function buildExportFilename(ext) {
+      const records = window.lastExportRecords;
+      const startDate = records && records.length ? records[0].date : formatDateYMD(new Date());
+      const endDate = records && records.length ? records[records.length - 1].date : startDate;
+      return "跑者課表_" + startDate + "_" + endDate + "." + ext;
+    }
+
+    function exportScheduleCsv() {
+      if (!window.lastExportRecords) {
+        return;
+      }
+      const content = buildCsvContent(window.lastExportRecords);
+      triggerFileDownload(buildExportFilename("csv"), content, "text/csv;charset=utf-8");
+    }
+
+    function exportScheduleIcs() {
+      if (!window.lastExportRecords) {
+        return;
+      }
+      const content = buildIcsContent(window.lastExportRecords);
+      triggerFileDownload(buildExportFilename("ics"), content, "text/calendar;charset=utf-8");
+    }
+
+    function exportScheduleTxt() {
+      if (!window.lastExportRecords) {
+        return;
+      }
+      const title = window.lastBlock3Data.scheduleMode === "raceMode" ? "跑者訓練課表(有賽事模式)" : "跑者訓練課表(無賽事模式)";
+      const content = buildTxtContent(window.lastExportRecords, title);
+      triggerFileDownload(buildExportFilename("txt"), content, "text/plain;charset=utf-8");
+    }
+  </script>
+
+</body>
+</html>
