@@ -639,7 +639,7 @@
         <label>月跑量上限 (km) <span style="color:var(--color-accent);">*必填</span></label>
         <input type="number" id="racePersonalMonthlyVolumeCapKm" placeholder="例如 200">
         <div class="disclaimer-text">峰值週跑量 = 月跑量上限 ÷ 4，峰值前平滑爬升、峰值後平滑遞減進入減量期，不會在賽前突然跳升。</div>
-        <div class="disclaimer-text">一般市民跑者參考範圍（依《漢森馬拉松訓練法》）：半馬每月約100~180km／全馬每月約180~260km。</div>
+        <div class="disclaimer-text">一般市民跑者參考範圍（依《漢森馬拉松訓練法》）：半馬每月約140~220km／全馬每月約180~260km。</div>
         <div class="notice-box info conditional-field" id="volumeCapReferenceNotice"></div>
       </div>
     </div>
@@ -665,6 +665,7 @@
       <div class="field-group">
         <label>本月預計跑量區間 - 起始值 (km) <span style="color:var(--color-accent);">*必填</span></label>
         <input type="number" id="noRaceLastMonthVolumeKm" placeholder="例如 100">
+        <div class="notice-box info conditional-field" id="noRaceStartVolumeNotice"></div>
       </div>
 
       <div class="field-group">
@@ -781,11 +782,22 @@
         "建議填入區塊1『完跑目標』顯示的保守時間範圍上限(較安全)；若尚未填寫區塊1，建議先回上方完成生理評估與最近成績輸入，以取得建議值。已自動帶入下方時間欄位，可自行覆寫。",
       targetTimeGuidance:
         "請填入你希望達成的完賽時間，例如 1:58:00。",
-      // ===== 2026-08新增：跑量起算點選擇說明 =====
+      // ===== 2026-08新增：跑量起算點選擇說明(2026-08修訂比例由60%上修至72%) =====
       volumeStartModeSystemSuggestedNotice:
-        "起算點將由系統依「月跑量上限」自動計算(月跑量上限÷4×60%)，不使用你填寫的上月跑量數字，確保起算點不會高於峰值。",
+        "起算點將由系統依「月跑量上限」自動計算(月跑量上限÷4×72%)，不使用你填寫的上月跑量數字，確保起算點不會高於峰值，且對齊漢森訓練法建議的起跑門檻(約週跑40km以上)。",
       volumeStartModeLastMonthNotice:
-        "起算點採用你填寫的上月跑量週均值，若這個數字高於峰值週跑量(月跑量上限÷4)，爬升曲線會被系統強制拉平，並顯示提醒。",
+        "起算點採用你填寫的上月跑量週均值，若這個數字高於峰值週跑量(月跑量上限÷4)，爬升曲線會被系統強制拉平，並顯示提醒。依《漢森馬拉松訓練法》，開始執行有賽事課表前建議已有週跑40km以上(約月跑160km)的基礎，低於這個門檻請改用「依系統建議」，或考慮先以「無賽事模式」累積跑量。",
+      // ===== 2026-08新增：有賽事模式・有設定目標成績・起始跑量低於門檻時的擋下訊息 =====
+      lowStartingVolumeBlockMessageTargetTime:
+        "你填寫的上月跑量週均值約{weeklyAvg}km，低於《漢森馬拉松訓練法》建議的起跑門檻(約週跑40km以上，相當於月跑量160km以上)。直接套用有賽事模式的品質課表(Tempo/Strength/Interval)在這個跑量下容易產生不合理的距離數字。建議兩個方向：①先切換到「無賽事模式」累積基礎跑量；②若已經有明確賽事日期，可以把「賽事目標」改成「完跑就好」，這個路徑以輕鬆跑為主，不受此門檻限制。",
+      // ===== 2026-08新增：有賽事模式・完跑就好・起始跑量低於門檻時的擋下訊息 =====
+      // 「完跑就好」路徑中段後半仍會安排Tempo品質課(gettingThere循環)，並非完全不碰品質課表，
+      // 門檻採用較寬鬆的112km/月(約28km/週)，低於這個量一樣容易出現不合理的距離數字
+      lowStartingVolumeBlockMessageFinishOnly:
+        "你填寫的上月跑量週均值約{weeklyAvg}km，低於本工具建議的起跑門檻(約週跑28km以上，相當於月跑量112km以上)。「完跑就好」路徑雖然以輕鬆跑為主，但中後段仍會安排Tempo品質課，跑量太低一樣容易產生不合理的距離數字。建議先切換到「無賽事模式」累積基礎跑量，之後再回來安排賽事課表。",
+      // ===== 2026-08新增：無賽事模式起始值低於建議下限時的軟性提示(不擋下產出，僅提醒) =====
+      noRaceLowStartVolumeSuggestion:
+        "你目前設定的起始值低於112km，這個量體要支撐品質課表(Tempo/Strength/Interval)可能還不太夠，主課表距離容易偏短甚至看不太出來。可以先嘗試累積到112km左右的月跑量，或者先改選「輕鬆跑者」分級，純粹以打底累積為主，之後再視狀況升級分級。",
       // ===== 2026-08新增：無賽事模式訓練配速基準覆寫，比預估值快時的提醒 =====
       customBasePaceFasterWarning:
         "你設定的訓練配速基準，比系統依最近成績估算出的全馬等值配速還快。若你的體能還沒到這個程度，訓練強度可能偏重，請自行斟酌是否採用，或改回預估值。",
@@ -816,11 +828,24 @@
       testRun: "測試跑"
     };
 
-    // ===== 2026-08新增：漢森馬拉松訓練法 一般市民跑者月跑量參考範圍(僅raceMode使用) =====
+    // ===== 2026-08新增：漢森馬拉松訓練法 一般市民跑者月跑量參考範圍(僅raceMode使用)
+    //      2026-08修訂：半馬範圍由100~180上修為140~220，依新版參考資料，半馬與全馬的
+    //      起跑門檻/巔峰跑量相近(漢森半馬課表靠週間累積量補足長跑距離不足的部分) =====
     const MONTHLY_VOLUME_REFERENCE_ZH = {
-      halfMarathon: { min: 100, max: 180, label: "半馬" },
+      halfMarathon: { min: 140, max: 220, label: "半馬" },
       fullMarathon: { min: 180, max: 260, label: "全馬" }
     };
+
+    // ===== 2026-08新增：有賽事模式「依上月跑量」起始門檻(僅lastMonthVolume模式套用，見callGenerateSchedule)
+    //      依《漢森馬拉松訓練法》，開始執行有設定目標成績的課表前建議已有週跑25~30英里(約40~48km)的
+    //      基礎，這裡採用下限40km/週作為擋下門檻 =====
+    const MIN_STARTING_WEEKLY_VOLUME_KM_TARGET_TIME = 40;
+
+    // ===== 2026-08新增：有賽事模式「完跑就好」路徑起始門檻(較寬鬆，因中後段仍有Tempo品質課) =====
+    const MIN_STARTING_WEEKLY_VOLUME_KM_FINISH_ONLY = 28; // 相當於112km/月
+
+    // ===== 2026-08新增：無賽事模式起始值軟性提示下限(僅非輕鬆跑者分級套用，不擋下產出) =====
+    const NO_RACE_SUGGESTED_MIN_START_VOLUME_KM = 112; // 月跑量
 
     // 真實星期(依實際日期算出，不依賴後端symbolic的mon~sun標籤，避免起始日非週一時顯示錯誤)
     const REAL_WEEKDAY_LABELS_ZH = ["日", "一", "二", "三", "四", "五", "六"];
@@ -1369,9 +1394,30 @@
       } else {
         testRunGroup.classList.add("active");
       }
+      checkNoRaceStartVolumeAgainstSuggestion();
     }
     document.getElementById("trainingLevel").addEventListener("change", toggleTrainingLevelFields);
     toggleTrainingLevelFields();
+
+    // ===== 2026-08新增：無賽事模式起始值軟性提示(僅非輕鬆跑者分級提醒，不擋下產出課表) =====
+    function checkNoRaceStartVolumeAgainstSuggestion() {
+      const notice = document.getElementById("noRaceStartVolumeNotice");
+      const level = document.getElementById("trainingLevel").value;
+      const startVolRaw = document.getElementById("noRaceLastMonthVolumeKm").value;
+
+      if (level === "easyRunner" || startVolRaw === "") {
+        notice.classList.remove("active");
+        return;
+      }
+      const startVol = Number(startVolRaw);
+      if (startVol < NO_RACE_SUGGESTED_MIN_START_VOLUME_KM) {
+        notice.textContent = BLOCK3_MESSAGES_ZH.noRaceLowStartVolumeSuggestion;
+        notice.classList.add("active");
+      } else {
+        notice.classList.remove("active");
+      }
+    }
+    document.getElementById("noRaceLastMonthVolumeKm").addEventListener("input", checkNoRaceStartVolumeAgainstSuggestion);
 
     // ===== 2026-08新增：無賽事模式訓練配速基準(MP)可覆寫 =====
     // 依區塊2算出的全馬等值配速，換算成 分/秒 並帶入覆寫欄位，作為使用者可編輯的預設值
@@ -1469,6 +1515,30 @@
           scheduleResultSection.style.display = "block";
           scheduleResultSection.innerHTML = '<div class="error-box">請填寫「月跑量上限」，這是峰值週跑量計算的必要數字。</div>';
           return;
+        }
+
+        // 2026-08新增：起始跑量門檻檢查，僅套用於「依上月跑量」模式(「依系統建議」的起算點
+        // 已由後端固定用峰值×72%計算，即使落在較低的capKm區間，Martin確認可接受，不另外檢查)。
+        // targetTime與finishOnly門檻不同：finishOnly中後段仍會安排Tempo品質課(gettingThere循環)，
+        // 並非完全不碰品質課表，只是門檻比targetTime寬鬆。
+        const volumeStartModeCheck = document.getElementById("raceVolumeStartMode").value;
+        const raceGoalTypeCheck = document.getElementById("raceGoalType").value;
+        if (volumeStartModeCheck === "lastMonthVolume") {
+          const lastMonthVolRaw = document.getElementById("raceLastMonthVolumeKm").value;
+          const lastMonthWeeklyAvg = lastMonthVolRaw === "" ? 0 : Number(lastMonthVolRaw) / 4;
+          const startVolumeThreshold = raceGoalTypeCheck === "finishOnly"
+            ? MIN_STARTING_WEEKLY_VOLUME_KM_FINISH_ONLY
+            : MIN_STARTING_WEEKLY_VOLUME_KM_TARGET_TIME;
+          const blockMessageTemplate = raceGoalTypeCheck === "finishOnly"
+            ? BLOCK3_MESSAGES_ZH.lowStartingVolumeBlockMessageFinishOnly
+            : BLOCK3_MESSAGES_ZH.lowStartingVolumeBlockMessageTargetTime;
+          if (lastMonthWeeklyAvg < startVolumeThreshold) {
+            scheduleResultSection.style.display = "block";
+            scheduleResultSection.innerHTML = '<div class="error-box">' +
+              blockMessageTemplate.replace("{weeklyAvg}", lastMonthWeeklyAvg.toFixed(1)) +
+              '</div>';
+            return;
+          }
         }
       }
 
