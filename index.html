@@ -928,13 +928,16 @@
     };
 
     // ===== 2026-08新增：週主題規則(規則式對應，非敘事生成——已與Martin確認這個定位) =====
-    function buildWeekThemeText(week, isRaceMode, testRunEnabledThisWeek) {
+    function buildWeekThemeText(week, isRaceMode, testRunEnabledThisWeek, includesThursday) {
       let themeBody;
 
       if (isRaceMode && week.phaseLabel === "taperWeek1") {
         themeBody = "賽前減量週（維持強度）";
       } else if (isRaceMode && week.phaseLabel === "taperWeek2") {
         themeBody = "賽前收操週";
+      } else if (includesThursday === false) {
+        // 第1週起始日若落在週五~週日(不含週四品質課)，該週實際僅有輕鬆跑/LSD/休息，主題改顯示基礎累積週
+        themeBody = "基礎累積週";
       } else {
         // week.days[3] = 週四，固定對應該週的品質課類型(或easy，代表當週無品質課)
         const thursdaySessionType = week.days[3].sessionType;
@@ -1637,15 +1640,15 @@
 
     /**
      * 2026-08新增：畫面渲染與三種匯出格式(csv/ics/txt)共用的「每日課表資料」建構函式，單一資料來源。
-     * 產出每一個真實課表日(不含第一週的顯示用休息墊檔列)的完整資料，
-     * 「比賽週跑量重算」「測試跑覆寫」等調整邏輯只在這裡算一次，畫面跟三種匯出格式都吃同一份，
-     * 避免像之前W4測試跑週跑量、比賽日跑量未扣除那類「兩處各自實作、數字兜不起來」的風險。
+     * 每一週固定對齊日曆上的「週一 ~ 週日」：若起始日非週一（例如週五），起始日~該週週日獨立視為第1週，
+     * 第2週固定從下個週一開始；有賽事模式的最後一週若賽事日早於週日，則於賽事日當天結束。
+     * 「比賽週跑量重算」「不完整週跑量加總」「測試跑覆寫」等邏輯只在這裡算一次，畫面跟三種匯出格式都吃同一份。
      *
      * @param {Object} block3 後端回傳的block3物件
      * @param {string} scheduleStartDate 課表起始日 "YYYY-MM-DD"
-     * @return {Object} { records: Array, lastWeekAdjustedTotal: number|null }
+     * @return {Object} { records: Array, weekSummaries: Array, lastWeekAdjustedTotal: number|null }
      *   records每筆包含：
-     *   - date, weekNumber, weekTheme
+     *   - date, dateObj, weekNumber, weekTheme
      *   - sessionTypeKey(rest/easy/lsd/tempo/strength/interval/testRun/raceDay)
      *   - exportTypeLabel(匯出用課表類型，比照Martin另一套系統的7種用詞+testRun/raceDay自訂詞)
      *   - displayNameZh(畫面用中文名稱)
@@ -1657,6 +1660,23 @@
      */
     function buildExportableDayRecords(block3, scheduleStartDate) {
       const isRaceMode = block3.scheduleMode === "raceMode";
+      // 起始日距離當週週一的天數(0=週一 ... 6=週日)
+      const startMonOffset = slotIndexFromRealWeekday(addDaysToDateString(scheduleStartDate, 0));
+
+      // 取得指定週次在該日曆週(週一=0 ~ 週日=6)的實際起訖槽位
+      function getWeekSlotRange(weekIdx) {
+        const weekStartSlot = weekIdx === 0 ? startMonOffset : 0;
+        let weekEndSlot = 6;
+        if (isRaceMode && weekIdx === block3.weeks.length - 1 && block3.raceDate) {
+          const raceDateObj = addDaysToDateString(block3.raceDate, 0);
+          const raceSlot = slotIndexFromRealWeekday(raceDateObj);
+          const candidateRaceDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 - startMonOffset + raceSlot);
+          if (formatDateYMD(candidateRaceDate) === block3.raceDate) {
+            weekEndSlot = raceSlot;
+          }
+        }
+        return { weekStartSlot: weekStartSlot, weekEndSlot: weekEndSlot };
+      }
 
       // 比賽週(最後一週)：扣掉比賽日與休息日後，剩餘訓練日平均分配跑量(整數)
       let lastWeekEvenKm = null;
@@ -1664,17 +1684,23 @@
       if (isRaceMode) {
         const lastWeekIdx = block3.weeks.length - 1;
         const lastWeek = block3.weeks[lastWeekIdx];
+        const lastRange = getWeekSlotRange(lastWeekIdx);
         let numTrainingDays = 0;
-        for (let offset = 0; offset < 7; offset++) {
-          const actualDate = addDaysToDateString(scheduleStartDate, lastWeekIdx * 7 + offset);
+        for (let slot = lastRange.weekStartSlot; slot <= lastRange.weekEndSlot; slot++) {
+          const actualDate = addDaysToDateString(scheduleStartDate, lastWeekIdx * 7 - startMonOffset + slot);
           const isThisRaceDay = formatDateYMD(actualDate) === block3.raceDate;
-          const day = lastWeek.days[slotIndexFromRealWeekday(actualDate)];
+          const day = lastWeek.days[slot];
           if (!isThisRaceDay && day.sessionType !== "rest") {
             numTrainingDays++;
           }
         }
-        lastWeekEvenKm = Math.floor(lastWeek.weeklyVolumeKm / numTrainingDays);
-        lastWeekAdjustedTotal = lastWeekEvenKm * numTrainingDays;
+        if (numTrainingDays > 0) {
+          lastWeekEvenKm = Math.floor(lastWeek.weeklyVolumeKm / numTrainingDays);
+          lastWeekAdjustedTotal = lastWeekEvenKm * numTrainingDays;
+        } else {
+          lastWeekEvenKm = 0;
+          lastWeekAdjustedTotal = 0;
+        }
       }
 
       const raceDistanceKeyForExport = document.getElementById("targetRaceDistanceKey")
@@ -1682,16 +1708,24 @@
         : null;
 
       const records = [];
+      const weekSummaries = [];
 
       block3.weeks.forEach(function (week, weekIdx) {
         const isLastWeek = isRaceMode && weekIdx === block3.weeks.length - 1;
+        const range = getWeekSlotRange(weekIdx);
+        const includesThursday = range.weekStartSlot <= 3 && range.weekEndSlot >= 3;
         const testRunEnabledThisWeek = !isRaceMode && weekIdx === 3 && !!block3.testRunInfo;
-        const weekTheme = buildWeekThemeText(week, isRaceMode, testRunEnabledThisWeek);
+        const weekTheme = buildWeekThemeText(week, isRaceMode, testRunEnabledThisWeek, includesThursday);
 
-        for (let offset = 0; offset < 7; offset++) {
-          const actualDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 + offset);
+        const weekStartDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 - startMonOffset + range.weekStartSlot);
+        const weekEndDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 - startMonOffset + range.weekEndSlot);
+        const weekRecords = [];
+        let weekActualVolumeKm = 0;
+
+        for (let slot = range.weekStartSlot; slot <= range.weekEndSlot; slot++) {
+          const actualDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 - startMonOffset + slot);
           const dateStr = formatDateYMD(actualDate);
-          const day = week.days[slotIndexFromRealWeekday(actualDate)];
+          const day = week.days[slot];
           const isRaceDay = isRaceMode && dateStr === block3.raceDate;
 
           let sessionTypeKey, displayNameZh, distanceKmDisplay, distanceKmExport, contentHtml, contentPlain, remarkText;
@@ -1754,8 +1788,9 @@
             remarkText = SESSION_REMARK_ZH[day.sessionType];
           }
 
-          records.push({
+          const record = {
             date: dateStr,
+            dateObj: actualDate,
             weekNumber: week.weekNumber,
             weekTheme: weekTheme,
             sessionTypeKey: sessionTypeKey,
@@ -1767,11 +1802,23 @@
             contentPlain: contentPlain,
             remarkText: remarkText,
             noteTextPlain: [contentPlain, remarkText].filter(Boolean).join("；")
-          });
+          };
+          records.push(record);
+          weekRecords.push(record);
+          weekActualVolumeKm = roundTo1Decimal(weekActualVolumeKm + distanceKmDisplay);
         }
+
+        weekSummaries.push({
+          weekNumber: week.weekNumber,
+          weekStartDate: weekStartDate,
+          weekEndDate: weekEndDate,
+          actualVolumeKm: weekActualVolumeKm,
+          weekTheme: weekTheme,
+          records: weekRecords
+        });
       });
 
-      return { records: records, lastWeekAdjustedTotal: lastWeekAdjustedTotal };
+      return { records: records, weekSummaries: weekSummaries, lastWeekAdjustedTotal: lastWeekAdjustedTotal };
     }
 
     function renderScheduleResult(block3) {
@@ -1789,40 +1836,29 @@
         ? block3.startDate
         : (document.getElementById("noRaceStartDate").value || formatDateYMD(new Date()));
 
-      // ===== 2026-08新增：第一週顯示固定從週一開始 =====
-      // 背景：課表起始日不見得是週一(例如週四起跑)，原本畫面就直接從起始日當天開始顯示，
-      // 導致「第一週」畫面上看起來像是從週四才開始，容易造成混淆(雖然當天排間歇本身沒有錯，
-      // 只是單純日期起點的顯示問題)。
-      // 修正：僅針對第一週(weekIdx===0)，在正式資料前面墊上「起始日所在那一週、週一到起始日前一天」
-      // 的休息列(純顯示用，不對應任何實際課表資料、不影響跑量或後續週次的日期與資料對應關係)，
-      // 讓每一份課表的第一週視覺上都固定從週一開始。第二週以後的週次邊界完全不變。
-      const firstWeekPaddingDays = slotIndexFromRealWeekday(new Date(scheduleStartDate + "T00:00:00"));
-
-      // 2026-08新增：改用共用函式buildExportableDayRecords()一次算出所有每日資料，
-      // 畫面渲染與匯出功能(csv/ics/txt)都吃這份陣列，原本各自實作的「比賽週跑量重算」邏輯
-      // 已移入該函式內，此處不再重複計算
+      // 2026-08新增：改用共用函式buildExportableDayRecords()一次算出所有每日資料與各週摘要，
+      // 畫面渲染與匯出功能(csv/ics/txt)都吃這份陣列，每週固定對齊日曆「週一 ~ 週日」
       const exportResult = buildExportableDayRecords(block3, scheduleStartDate);
       const exportRecords = exportResult.records;
-      const lastWeekAdjustedTotal = exportResult.lastWeekAdjustedTotal;
-      let exportRecordCursor = 0;
+      const weekSummaries = exportResult.weekSummaries;
 
       // 暫存供匯出按鈕使用，確保匯出的數字跟畫面上顯示的完全一致(同一份資料，不重算)
       window.lastBlock3Data = block3;
       window.lastScheduleStartDate = scheduleStartDate;
       window.lastExportRecords = exportRecords;
 
-      // --- 總跑量 / 月跑量彙總(每4週視為一個月) ---
+      // --- 總跑量 / 月跑量彙總(每4週視為一個月，依各週實際排課日期加總) ---
       let totalVolumeKm = 0;
-      const monthlyTotals = []; // [{label, volumeKm, startLabel, endLabel}]
-      block3.weeks.forEach(function (week, idx) {
-        const effectiveVolumeKm = (isRaceMode && idx === block3.weeks.length - 1) ? lastWeekAdjustedTotal : week.weeklyVolumeKm;
+      const monthlyTotals = []; // [{label, volumeKm, firstWeek, lastWeek}]
+      weekSummaries.forEach(function (ws, idx) {
+        const effectiveVolumeKm = ws.actualVolumeKm;
         totalVolumeKm += effectiveVolumeKm;
         const monthIdx = Math.floor(idx / 4);
         if (!monthlyTotals[monthIdx]) {
-          monthlyTotals[monthIdx] = { volumeKm: 0, firstWeek: week.weekNumber, lastWeek: week.weekNumber };
+          monthlyTotals[monthIdx] = { volumeKm: 0, firstWeek: ws.weekNumber, lastWeek: ws.weekNumber };
         }
         monthlyTotals[monthIdx].volumeKm = roundTo1Decimal(monthlyTotals[monthIdx].volumeKm + effectiveVolumeKm);
-        monthlyTotals[monthIdx].lastWeek = week.weekNumber;
+        monthlyTotals[monthIdx].lastWeek = ws.weekNumber;
       });
       totalVolumeKm = roundTo1Decimal(totalVolumeKm);
 
@@ -1863,47 +1899,15 @@
       html += '<div class="card">';
       html += '<div class="card-title">每週課表</div>';
 
-      block3.weeks.forEach(function (week, weekIdx) {
-        const isFirstWeek = weekIdx === 0;
-        // 2026-08新增：第一週的標頭起始日改用墊過的週一，其餘週次不變
-        const weekStartDate = isFirstWeek
-          ? addDaysToDateString(scheduleStartDate, -firstWeekPaddingDays)
-          : addDaysToDateString(scheduleStartDate, weekIdx * 7);
-        const weekEndDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 + 6);
-        const isLastWeek = isRaceMode && weekIdx === block3.weeks.length - 1;
-        const displayedWeeklyVolumeKm = isLastWeek ? lastWeekAdjustedTotal : week.weeklyVolumeKm;
+      weekSummaries.forEach(function (ws) {
+        const weekThemeBodyText = ws.weekTheme.replace(/^第\d+週：/, "");
 
-        // 2026-08新增：週標頭補上週主題文字(沿用buildWeekThemeText()同一套規則，
-        // 該函式回傳格式為「第X週：主題文字」，這裡只取「：」後面的主題本文，
-        // 避免跟標頭前面已經顯示過的「第X週」重複)
-        const weekThemeThisWeekTestRun = !isRaceMode && weekIdx === 3 && !!block3.testRunInfo;
-        const weekThemeFullText = buildWeekThemeText(week, isRaceMode, weekThemeThisWeekTestRun);
-        const weekThemeBodyText = weekThemeFullText.replace(/^第\d+週：/, "");
+        html += '<div class="sched-week-header">第' + ws.weekNumber + '週　' +
+          formatDateShort(ws.weekStartDate) + ' ~ ' + formatDateShort(ws.weekEndDate) +
+          '　（計畫 ' + ws.actualVolumeKm + 'K・' + weekThemeBodyText + '）</div>';
 
-        html += '<div class="sched-week-header">第' + week.weekNumber + '週　' +
-          formatDateShort(weekStartDate) + ' ~ ' + formatDateShort(weekEndDate) +
-          '　（計畫 ' + displayedWeeklyVolumeKm + 'K・' + weekThemeBodyText + '）</div>';
-
-        // 2026-08新增：第一週在正式資料前，先墊上「休息」列，讓第一週固定從週一開始顯示，
-        // 這些墊上的日期不對應任何實際課表資料(純顯示用)
-        if (isFirstWeek && firstWeekPaddingDays > 0) {
-          for (let padOffset = 0; padOffset < firstWeekPaddingDays; padOffset++) {
-            const paddedDate = addDaysToDateString(scheduleStartDate, padOffset - firstWeekPaddingDays);
-            html += '<div class="sched-record-item">' +
-              '<span class="sched-record-time">[' + formatDateShort(paddedDate) + ']</span> ' +
-              '<span class="sched-record-line1"><strong>休息</strong></span>' +
-              '</div>';
-          }
-        }
-
-        for (let offset = 0; offset < 7; offset++) {
-          const actualDate = addDaysToDateString(scheduleStartDate, weekIdx * 7 + offset);
-          const dateLabel = formatDateShort(actualDate);
-
-          // 2026-08新增：直接取用buildExportableDayRecords()算好的資料，不再重複判斷
-          const record = exportRecords[exportRecordCursor];
-          exportRecordCursor++;
-
+        ws.records.forEach(function (record) {
+          const dateLabel = formatDateShort(record.dateObj);
           const nameText = record.displayNameZh;
           const kmValue = record.distanceKmDisplay;
           const contentText = record.contentHtml;
@@ -1918,7 +1922,7 @@
             (contentText ? '<span class="sched-record-content">' + contentText + '</span>' : '') +
             (remarkText ? '<span class="sched-record-note">' + remarkText + '</span>' : '') +
             '</div>';
-        }
+        });
       });
 
       html += '</div>'; // end card
